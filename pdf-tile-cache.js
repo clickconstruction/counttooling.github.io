@@ -33,6 +33,8 @@
  *   getLastRenderedZoom()      - the zoom of the last FULL base render
  *   getLastPaintedPdfPage()    - pdfPage the visible canvas currently shows
  *   getZoomGestureDirection()  - +1 zooming in, -1 out (prefetch bias)
+ *   getFocusPoint()            - the pointer in sheet points, or null (optional): where the
+ *                                tile grid's fill starts (ZOOM-EDGES)
  *
  * Bare classic-script globals read at call time (load order: constants.js and
  * idb.js precede this file in app/index.html): snapZoomToRung, nextRungUp,
@@ -668,14 +670,44 @@ function createPdfTileCache(ctx) {
     });
   }
 
+  // The base just painted at the display zoom (renderPdf's two paint sites). A commit tile was
+  // authored in the OLD base's container units, so its box is now wrong. Where the new base is
+  // clamped soft (the deep-zoom deficit) the tile is still the sharpest picture of the view there
+  // is, the same pixels the tile grid is about to raster cell by cell: re-author its box in the
+  // new units and keep it up (ZOOM-EDGES: dropping it here blurred the whole view the moment the
+  // base landed, and the grid then sharpened the middle first and the edges seconds later).
+  // Anything else is retired, as before: a sharp base needs no tile, and a tile for another
+  // zoom, page or rotation is stale.
+  function rebaseCropTile() {
+    const key = cropTileKey;
+    const base = ctx.getLastRenderedZoom();
+    if (!key || key.baseZoom === base) return;
+    const crop = ctx.getCropCanvas();
+    const page = ctx.getState().pages[ctx.getState().currentPage];
+    const dpr = window.devicePixelRatio || 1;
+    const soft = ctx.getCurrentEffDpr() > 0 && dpr / ctx.getCurrentEffDpr() >= CROP_TILE_MIN_DEFICIT;
+    const keep = soft && !key.grid && !cropTileTask && crop && crop.width > 0 && crop.style.display !== 'none' &&
+      key.baseZoom > 0 && Math.abs(key.zoom - base) < 1e-9 && Math.abs(ctx.getState().zoom - base) < 1e-9 &&
+      !!page && page.pdfPage === key.pdfPage && (page.rotation ?? 0) === key.rot;
+    if (!keep) { clearCropTile(); return; }
+    const k = base / key.baseZoom;
+    const x0 = (parseFloat(crop.style.left) || 0) * k, y0 = (parseFloat(crop.style.top) || 0) * k;
+    const w = (parseFloat(crop.style.width) || 0) * k, h = (parseFloat(crop.style.height) || 0) * k;
+    crop.style.left = x0 + 'px';
+    crop.style.top = y0 + 'px';
+    crop.style.width = w + 'px';
+    crop.style.height = h + 'px';
+    cropTileKey = Object.assign({}, key, { baseZoom: base, x0: Math.round(x0), y0: Math.round(y0), w: Math.round(w), h: Math.round(h) });
+  }
+
   // --- Deep-zoom viewport TILE COMPOSITOR (the idle mode of the crop tile) ---
   // At deep zoom the full-page buffer is clamped soft and grows quadratically
   // with zoom — so instead of one visible-window raster (which dies on every
   // pan), keep a small cache of fixed-size TILES (TILE_CSS content-css px,
   // rastered at full dpr via the render service/worker) and COMPOSITE the
   // visible ones onto ctx.getCropCanvas(). Panning re-composites cached tiles
-  // instantly and rasters only newly exposed cells (center-out); the cache is
-  // keyed to (page, rotation, zoom) and budget-capped, evicting the tiles
+  // instantly and rasters only newly exposed cells (outward from the pointer); the cache is
+  // keyed to (page, rotation, zoom) and budget-capped, evicting the OFF-SCREEN tiles
   // farthest from the viewport center. Map-app behavior: raster cost is
   // bounded at ~one screen regardless of zoom or sheet density.
   const TILE_CSS = 512;
@@ -684,6 +716,58 @@ function createPdfTileCache(ctx) {
   const tileTasks = new Map();         // 'tx|ty' -> render task (one in flight at a time)
   let tileGridBase = null;             // { pdfPage, rot, zoom } the cache is valid for
   let tileScratch = null;
+  let tileRasterCount = 0;             // rasters started since load (the spec seam, tileGridStats)
+  // ZOOM-EDGES (2026-12-02; an estimator: after a trackpad zoom the change showed at the middle of
+  // the screen and not toward its edges). Three rules, all here:
+  //   1. The cells fill outward from the POINTER, not the view's centre: a wheel or pinch zoom
+  //      holds the sheet under the pointer still, so that is where the estimator is looking.
+  //      ctx.getFocusPoint() is the pointer in sheet points; off the view (or absent) it is the
+  //      centre, as before.
+  //   2. A landed cell asks for the next at once. It used to go back through scheduleCropTile's
+  //      200 ms settle, so a twelve-cell screen took 2.5 s on a sheet that rasters in no time
+  //      and the corners were always last.
+  //   3. A cell on screen is never evicted. One screen of cells at dpr 2 can pass the budget (a
+  //      1500 px wide view without navigator.deviceMemory: twelve cells, 12.6 Mpx against 12),
+  //      and the farthest cell, a corner, was then evicted, rastered again and evicted again
+  //      for as long as the view stood. The budget only bounds what is kept OFF screen.
+  // The visible window in container units and its cell range; null while there is no view.
+  function visibleTileWindow() {
+    const wrap = ctx.getWrapper();
+    if (!wrap || !ctx.getPdfCanvas()) return null;
+    const r = wrap.getBoundingClientRect();
+    const pageCssW = parseFloat(ctx.getPdfCanvas().style.width) || 0;
+    const pageCssH = parseFloat(ctx.getPdfCanvas().style.height) || 0;
+    if (!r.width || !pageCssW || !pageCssH) return null;
+    const x0 = Math.max(0, -ctx.getState().pan.x);
+    const y0 = Math.max(0, -ctx.getState().pan.y);
+    const x1 = Math.min(pageCssW, x0 + r.width);
+    const y1 = Math.min(pageCssH, y0 + r.height);
+    if (x1 <= x0 || y1 <= y0) return null;
+    return {
+      x0, y0, x1, y1,
+      txMin: Math.floor(x0 / TILE_CSS), txMax: Math.floor((x1 - 0.01) / TILE_CSS),
+      tyMin: Math.floor(y0 / TILE_CSS), tyMax: Math.floor((y1 - 0.01) / TILE_CSS),
+    };
+  }
+  // Where the fill starts: the pointer when it is over the visible sheet, else the view's centre.
+  function tileFocus(win) {
+    const mid = { x: (win.x0 + win.x1) / 2, y: (win.y0 + win.y1) / 2 };
+    const pt = ctx.getFocusPoint ? ctx.getFocusPoint() : null;
+    if (!pt || !isFinite(pt.x) || !isFinite(pt.y)) return mid;
+    const zoom = ctx.getState().zoom;
+    const fx = pt.x * zoom, fy = pt.y * zoom;
+    return (fx >= win.x0 && fx <= win.x1 && fy >= win.y0 && fy <= win.y1) ? { x: fx, y: fy } : mid;
+  }
+  // A commit tile (renderCropTile's forced window raster, kept by rebaseCropTile) that still
+  // covers the whole view: sharper than a part-filled grid, so the grid fills behind it.
+  function windowTileCovers(win) {
+    const key = cropTileKey, crop = ctx.getCropCanvas();
+    if (!key || key.grid || !crop || !crop.width || crop.style.display === 'none') return false;
+    if (key.baseZoom !== ctx.getLastRenderedZoom() || Math.abs(key.zoom - ctx.getState().zoom) > 1e-9) return false;
+    const l = parseFloat(crop.style.left) || 0, t = parseFloat(crop.style.top) || 0;
+    const w = parseFloat(crop.style.width) || 0, h = parseFloat(crop.style.height) || 0;
+    return win.x0 >= l - 1 && win.y0 >= t - 1 && win.x1 <= l + w + 1 && win.y1 <= t + h + 1;
+  }
   function flushTileGrid() {
     for (const t of tileGrid.values()) { try { t.bitmap.close(); } catch (_) { /* closed */ } }
     tileGrid.clear();
@@ -707,33 +791,25 @@ function createPdfTileCache(ctx) {
       flushTileGrid();
       tileGridBase = { pdfPage: page.pdfPage, rot, zoom: ctx.getState().zoom };
     }
-    const wrap = ctx.getWrapper();
-    if (!wrap) return;
-    const r = wrap.getBoundingClientRect();
-    const pageCssW = parseFloat(ctx.getPdfCanvas().style.width) || 0;
-    const pageCssH = parseFloat(ctx.getPdfCanvas().style.height) || 0;
-    if (!r.width || !pageCssW || !pageCssH) return;
-    const x0 = Math.max(0, -ctx.getState().pan.x);
-    const y0 = Math.max(0, -ctx.getState().pan.y);
-    const x1 = Math.min(pageCssW, x0 + r.width);
-    const y1 = Math.min(pageCssH, y0 + r.height);
-    if (x1 <= x0 || y1 <= y0) return;
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    const txMin = Math.floor(x0 / TILE_CSS), txMax = Math.floor((x1 - 0.01) / TILE_CSS);
-    const tyMin = Math.floor(y0 / TILE_CSS), tyMax = Math.floor((y1 - 0.01) / TILE_CSS);
+    const win = visibleTileWindow();
+    if (!win) return;
+    const focus = tileFocus(win);
     const wanted = [];
-    for (let ty = tyMin; ty <= tyMax; ty++) {
-      for (let tx = txMin; tx <= txMax; tx++) {
+    for (let ty = win.tyMin; ty <= win.tyMax; ty++) {
+      for (let tx = win.txMin; tx <= win.txMax; tx++) {
         const k = tx + '|' + ty;
         if (!tileGrid.has(k) && !tileTasks.has(k)) {
-          const dcx = (tx + 0.5) * TILE_CSS - cx, dcy = (ty + 0.5) * TILE_CSS - cy;
-          wanted.push({ tx, ty, k, d: dcx * dcx + dcy * dcy });
+          // Distance from the focus to the cell's nearest point: the cell under it is 0.
+          const dx = Math.max(tx * TILE_CSS - focus.x, 0, focus.x - (tx + 1) * TILE_CSS);
+          const dy = Math.max(ty * TILE_CSS - focus.y, 0, focus.y - (ty + 1) * TILE_CSS);
+          wanted.push({ tx, ty, k, d: dx * dx + dy * dy });
         }
       }
     }
-    compositeTileGrid(x0, y0, x1 - x0, y1 - y0, dpr);
+    // A commit tile that still covers the view stays up until the grid can replace all of it.
+    if (!(windowTileCovers(win) && (wanted.length || tileTasks.size))) compositeTileGrid(win.x0, win.y0, win.x1 - win.x0, win.y1 - win.y0, dpr);
     if (!wanted.length || tileTasks.size > 0) return;   // one raster in flight at a time
-    wanted.sort((a, b) => a.d - b.d);                   // center-out
+    wanted.sort((a, b) => a.d - b.d);                   // outward from the pointer
     requestTileRaster(page, rot, wanted[0], dpr);
   }
   function requestTileRaster(page, rot, cell, dpr) {
@@ -752,6 +828,7 @@ function createPdfTileCache(ctx) {
       offsetX: -ox * dpr, offsetY: -oy * dpr,
       canvasContext: tileScratch.getContext('2d'), kind: 'tile',
     });
+    tileRasterCount++;
     tileTasks.set(cell.k, task);
     task.promise.then(() => {
       tileTasks.delete(cell.k);
@@ -762,7 +839,9 @@ function createPdfTileCache(ctx) {
         if (!tileGridBase || Math.abs(tileGridBase.zoom - zoom) > 1e-9) { try { bitmap.close(); } catch (_) {} return; }
         tileGrid.set(cell.k, { bitmap, w: bw, h: bh, tx: cell.tx, ty: cell.ty });
         evictTileGridToBudget();
-        scheduleCropTile();   // composite + request the next missing cell
+        // Composite + request the next missing cell, now (ZOOM-EDGES rule 2). A commit tile whose
+        // chained full render is still pending owns the canvas, as in renderCropTile's idle guard.
+        if (!cropTileOnDone) ensureTileCoverage();
       }).catch(() => { /* best-effort */ });
     }).catch((err) => {
       tileTasks.delete(cell.k);
@@ -774,7 +853,9 @@ function createPdfTileCache(ctx) {
     const r = ctx.getWrapper() ? ctx.getWrapper().getBoundingClientRect() : { width: 0, height: 0 };
     const cx = Math.max(0, -ctx.getState().pan.x) + r.width / 2;
     const cy = Math.max(0, -ctx.getState().pan.y) + r.height / 2;
-    const rows = Array.from(tileGrid.values()).sort((a, b) => {
+    const win = visibleTileWindow();
+    const onScreen = (t) => !!win && t.tx >= win.txMin && t.tx <= win.txMax && t.ty >= win.tyMin && t.ty <= win.tyMax;
+    const rows = Array.from(tileGrid.values()).filter((t) => !onScreen(t)).sort((a, b) => {
       const da = Math.pow((a.tx + 0.5) * TILE_CSS - cx, 2) + Math.pow((a.ty + 0.5) * TILE_CSS - cy, 2);
       const db = Math.pow((b.tx + 0.5) * TILE_CSS - cx, 2) + Math.pow((b.ty + 0.5) * TILE_CSS - cy, 2);
       return db - da;   // farthest first
@@ -836,7 +917,8 @@ function createPdfTileCache(ctx) {
     renderCropTile,
     schedulePdfExactRefine,
     ensureTileCoverage,
-    tileGridStats: () => ({ tiles: tileGrid.size, totalPx: tileGridTotalPx(), inFlight: tileTasks.size }),
+    tileGridStats: () => ({ tiles: tileGrid.size, totalPx: tileGridTotalPx(), inFlight: tileTasks.size, rasters: tileRasterCount, keys: Array.from(tileGrid.keys()), budgetPx: TILE_GRID_BUDGET_PX }),
+    rebaseCropTile,
     // The stats object is shared by reference: renderPdf's cache hit/miss
     // accounting increments .hits/.misses directly (never reassigned).
     stats: pdfBitmapCacheStats,

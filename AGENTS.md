@@ -421,7 +421,9 @@
   `profiles.is_digital_twin` required; see PipeTooling's `docs/DIGITAL_TWINS_PLAN.md`),
   `manage-user` (the CT↔PT user bridge — PipeTooling is the system of record for
   people and commands account provisioning/flagging/retirement here over
-  `X-Bridge-Secret` / `CT_MANAGE_USER_SECRET`; server→server only, never a browser),
+  `X-Bridge-Secret` / `CT_MANAGE_USER_SECRET`; server→server only, never a browser; since
+  2026-11-26 its `roster` verb sends `is_overseer` and `is_lead` beside `is_admin`, and
+  `set_flags` sets a seat's admin, overseer and lead flags, never switching off the last admin),
   `import-takeoff` (the agent door for a headless takeoff: an agent POSTs a
   `takeoff.json` and the marks land as a normal, twin-owned project; contract in
   [TAKEOFF_IMPORT.md](TAKEOFF_IMPORT.md), scorer in takeoff-eval.js);

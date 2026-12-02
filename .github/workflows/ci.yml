@@ -19,9 +19,15 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The runner image is PINNED (2026-12-02). `ubuntu-latest` moved to ubuntu-26.04 in November
+# 2026 and the Playwright this repo locks (1.58.2) has no Chromium build for it: every e2e shard
+# died at `playwright install` ("does not support chromium on ubuntu26.04-x64") and main was red
+# from 2026-11-26. It is also the image the committed *-chromium-linux.png baselines were made
+# on (regen-baselines.yml pins the same one). Move all three `runs-on` together, with a
+# Playwright that supports the new image, and regenerate the baselines in the same change.
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,7 +52,7 @@ jobs:
   # (about 293 s). fail-fast is off so one red shard does not cancel the
   # other three and hide their failures.
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:

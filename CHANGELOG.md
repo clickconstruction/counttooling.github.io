@@ -13,6 +13,21 @@ expired recovery UX" work occupies that slot).
 
 ---
 
+## ci: the runner image is pinned to ubuntu-24.04 (2026-12-02)
+
+Main's CI had been red since 2026-11-26 (#339's merge): all four e2e shards
+failed at `npx playwright install --with-deps chromium` with "Playwright does not support
+chromium on ubuntu26.04-x64". Nothing in the repo had changed. `runs-on: ubuntu-latest` had
+moved from ubuntu-24.04 (the last green run, 2026-10-15) to ubuntu-26.04, and the locked
+Playwright (1.58.2) has no Chromium build for it. The `check` job needs no browser and stayed
+green, so the end-to-end suite did not run on #339 or on #340.
+
+- `.github/workflows/ci.yml` (`check` and `e2e`) and `.github/workflows/regen-baselines.yml` say
+  `runs-on: ubuntu-24.04`. Pinned, not bumped: a newer Playwright brings a newer Chromium, which
+  moves render-pixels.spec.js's committed `*-chromium-linux.png` baselines; that is its own
+  change, with the baselines regenerated on the new image in the same PR. The comment in ci.yml
+  says so, and AGENTS.md's CI paragraph names the pin.
+
 ## fix(zoom): a deep zoom is sharp to the edges of the view, and first under the pointer (ZOOM-EDGES, 2026-12-02)
 
 Reported by an estimator on a trackpad: "the change when the cursor is in the center of the

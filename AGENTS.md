@@ -215,7 +215,12 @@
     [bid-basis-model.js](bid-basis-model.js) (the Bid basis handoff's parser and
     filename), [status-hint-model.js](status-hint-model.js) (the pure status-bar tool hint:
     `toolHintFor` returns `{ text, keyed }` with the live readouts passed in, shown
-    signed in and signed out; `window.StatusHintModel`); then the draw and raster
+    signed in and signed out; `window.StatusHintModel`),
+    [sheet-nav-model.js](sheet-nav-model.js) (TRACKPAD-NAV: what a wheel event means on the
+    sheet, `classifyWheel` returning zoom / pinch / pan, plus the edge slide and the pan
+    limits; `window.SheetNavModel`. The mouse-or-trackpad rule is a heuristic, spelled out
+    in the file's header: change it there and in sheet-nav-model.test.js, never inline in
+    the app.js `wheel` handler); then the draw and raster
     seams: [canvas-legend.js](canvas-legend.js)
     (the sheet legend and the grid overlay, `createCanvasLegend(deps)`; split out of
     canvas-draw.js in R24, loads right before it and is composed by it, so its keys
@@ -289,7 +294,7 @@
   pure helpers; keep both guards when editing the IIFE's tail.
 - jsPDF for Export PDF; html2canvas for report-to-PDF.
 - **Tests**: `npm test` runs the Playwright end-to-end specs; `npm run test:unit`
-  runs every root `*.test.js` under `node --test` (44 files: one beside each pure
+  runs every root `*.test.js` under `node --test` (45 files: one beside each pure
   module, one per generator and check script, and the contract tests such as
   [teaching-labels.test.js](teaching-labels.test.js) (every `[[control]]` a tour or lesson names exists in
   the shell, and no guide uses a label in its `RETIRED` list: rename a control, add the old name there),
@@ -641,7 +646,7 @@ export/import like `multiplyZoneSettings`), `gridSettings`, `showGridOverlay`,
 `recentLineColors` (shared recent-color list, written by `pushRecentColor` —
 custom/off-palette colors only, presets skipped; consumed by the edit color
 picker and the Create Counter / Create Line Type pickers), `iconNames`,
-`iconOrder`, `pageScales`, `zoomSettings`,
+`iconOrder`, `pageScales`, `zoomSettings` (per device: `wheelZoomSpeed`, and since TRACKPAD-NAV `scrollMode` `'auto' | 'zoom' | 'pan'` and `edgePan`, absent = on; features/zoom.js writes all three, app.js reads them through the cached `zoomPrefs()`, so a writer calls `App.reloadZoomPrefs()`), `clickcount-scroll-slide-notice` (the one-time "Scrolling slides the sheet" toast was shown on this device),
 `groupColorDisplay`, `pagesTitlesTruncated`, `hideUnmarkedPagesFromSidebar`,
 `counterSearch`, `lineTypeSearch`, `linesSearch`, `linesTypeExpanded`,
 `paletteInsightsMinProjects` (the Palette Insights min-projects threshold),

@@ -1,7 +1,7 @@
 ---
 title: Working faster with the keyboard
 description: Tool hotkeys, the visual Keyboard Map, Quick Keys for your counters and line types, and 45° snap: how experienced estimators keep both hands moving.
-updated: 2026-10-01
+updated: 2026-11-30
 order: 6.5
 icon: keys
 category: Working faster
@@ -26,10 +26,10 @@ The ones worth learning first:
 
 | Key | Does |
 |-----|------|
-| `M` | Move / select (drop the current tool) |
+| `M` | Move / select (puts the tool down; a line in progress is kept) |
 | `S` | Set Scale |
 | `C` | Counter mode |
-| `L` | Quick Line |
+| `L` | Quick Line with the line type you used last (press again to pick another) |
 | `P` | Polyline |
 | `U` | Duct run (while tracing, `S` steps the duct size) |
 | `D` | Measure |
@@ -41,6 +41,29 @@ The ones worth learning first:
 | `←` `→` | Previous / next page (`Shift` jumps between marked pages) |
 | `Ctrl`+`Z` / `Ctrl`+`Shift`+`Z` (or `Ctrl`+`Y`) | Undo / redo (`Cmd` on a Mac); the history keeps your last 50 steps |
 | `Esc` | Cancel / close |
+
+## Without a mouse: a trackpad and the keys
+
+A laptop's trackpad works the plan on its own.
+
+- **Two fingers slide the sheet.** Up, down or sideways, with a line in progress or not.
+- **Pinch zooms** where the pointer is. So does a scroll with `Ctrl` (or `Cmd`) held.
+- **A mouse wheel still zooms**, as it always has. On a Mac the app tells the two apart.
+  If it reads your mouse wrongly (a free-spinning wheel can look like a trackpad), click
+  the zoom percentage in the footer and set **Scrolling over the sheet** to **Zooms**.
+- **On Windows**, scrolling zooms until you say otherwise: click the zoom percentage and
+  set **Scrolling over the sheet** to **Slides** to use a laptop touchpad this way.
+- **Hold a line at the edge.** While a line is in progress, rest the pointer at the edge
+  of the plan and the sheet slides to show what is past it. The same dialog switches this
+  off.
+
+The keys chain, so a line survives a trip to **Move** [[move]]:
+
+1. Press `M` in the middle of a line. The line waits: a small ring marks a Quick Line's
+   first point, and a polyline or duct run keeps its points.
+2. Drag the sheet where you need it.
+3. Press `L` to carry on the Quick Line from its first point, `P` for the polyline, `U`
+   for the duct run. `Esc` drops it instead.
 
 ## Quick Keys: your counters and line types on the number row
 

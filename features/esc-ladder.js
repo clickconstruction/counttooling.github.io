@@ -136,8 +136,12 @@
     } },
     // Duct (D2): close the S popover, pop the last vertex, clear the draft, all in
     // features/duct-tool.js; false means nothing was left to unwind.
-    { tool: 'DUCT', run: () => { if (!(App.handleDuctEscape && App.handleDuctEscape())) toMove(); } },
+    // TRACKPAD-NAV: a trace kept in Move unwinds the same way (the polyline rung above
+    // has always answered to the draft, not the tool).
+    { when: (s) => s.tool === App.TOOL.DUCT || (s.tool === App.TOOL.NONE && !!s.drawingDuct), run: () => { if (!(App.handleDuctEscape && App.handleDuctEscape())) toMove(); } },
     { tool: 'LINE', start: 'quickLineStart' },
+    // TRACKPAD-NAV: the Line start M kept (the ring in Move) goes on one Esc.
+    { when: (s) => s.tool === App.TOOL.NONE && !!s.parkedLineStart, run: dropStart },
     // Chain: end the run, close the palette (the header pair chip takes over), exit.
     { tool: 'CHAIN', start: 'chainStart', panel: [() => App.isChainPanelOpen && App.isChainPanelOpen(), () => App.closeChainPanel()] },
     { tool: 'DROP', panel: [() => App.isDropPanelOpen && App.isDropPanelOpen(), () => App.closeDropPanel()] },

@@ -30,7 +30,7 @@
  * hideMarks early-return, so hidden marks hide the trace too); updateUI →
  * App.onDuctToolSync; keydown → App.toggleDuctSizePopover (S while drawing),
  * App.finishDuctRun (Enter), App.handleDuctEscape (Esc rung);
- * HOTKEY_RUNNERS.moveReset / the viewer reset → App.clearDuctDraft.
+ * the viewer reset → App.clearDuctDraft (M keeps a trace since TRACKPAD-NAV: U resumes it).
  * features/status-bar.js reads App.ductLiveReadout() for the live
  * "24×12 · 38'-6" · 267 lb · run 1,196 lb" footer readout (T2-09 seam).
  *
@@ -230,7 +230,8 @@
     const state = App.state;
     if (!App.getPageScale(state.currentPage)) { App.showSetScaleFirstToast('Duct'); return; }
     // T2-12: an in-flight draft is resumed, never replaced — re-press mid-draw
-    // just re-arms the tool; Finish/Esc/M remain the ways to start fresh.
+    // just re-arms the tool; Finish and Esc remain the ways to start fresh
+    // (M keeps the trace since TRACKPAD-NAV, 2026-11-30).
     if (state.drawingDuct) { App.settlePolylineDraft && App.settlePolylineDraft(); state.tool = App.TOOL.DUCT; App.updateUI(); return; }
     openDuctCreateModal();
   }
@@ -534,9 +535,13 @@
     const state = App.state;
     const draft = state.drawingDuct;
     cursorChipRect = null;
-    if (!draft || state.tool !== App.TOOL.DUCT) { syncDuctHintCard(null); return; }
+    // TRACKPAD-NAV (2026-11-30): a trace kept in Move (M / the Move button, U picks it back
+    // up) still shows what was laid, without the leg to the pointer or the cursor chip.
+    // Before, the draft outlived the tool unseen, with only its Finish bar to say so.
+    const armed = state.tool === App.TOOL.DUCT;
+    if (!draft || (!armed && state.tool !== App.TOOL.NONE)) { syncDuctHintCard(null); return; }
     const color = DUCT_AIRSIDE_COLORS[draft.airside] || DUCT_AIRSIDE_COLORS.supply;
-    const cursor = snappedCursor();
+    const cursor = armed ? snappedCursor() : null;
     const { verts, spans } = draftSpansWithCursor(cursor);
     const fontScale = env?.fontScale || 1;
     const lo = env?.lineOpacity != null ? env.lineOpacity : 1;
@@ -625,6 +630,8 @@
       const line = App.getDuctCursorLine ? App.getDuctCursorLine()
         : (() => { const s = App.getDuctDraftSuggestion && App.getDuctDraftSuggestion(); return s ? { kind: 'suggestion', text: s.chipText } : null; })();
       syncDuctHintCard(line);
+    } else if (!armed) {
+      syncDuctHintCard(null);
     }
     ctx.restore();
   }

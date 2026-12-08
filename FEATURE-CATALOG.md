@@ -346,6 +346,18 @@ first) — a status hint shows progress, and the whole set flips instantly about
 *Problem:* Reopening yesterday's project pays the full render cost all over again.
 *Useful because:* Rendered sheets persist on-device, so daily projects reopen already warm.
 
+**Trackpad navigation (slide, pinch, edge slide)**
+*Problem:* On a laptop with no mouse, every scroll zoomed, so the only way to see past the edge of
+the screen mid-line was to zoom out from the far side of it, and a pinch zoomed the wrong way.
+*Useful because:* Two fingers slide the sheet, a pinch zooms where the pointer is, and a line held
+at the edge brings more of the sheet into view on its own. A mouse wheel zooms as it always did.
+
+**Move keeps the line in progress (M, then L / P / U)**
+*Problem:* Pressing M to slide the sheet threw away the run being drawn, and L reopened the line
+type picker every time.
+*Useful because:* M parks the line, L arms the last line type and picks a Line back up from its
+first point, P and U resume a polyline or a duct run, so the keys chain instead of restarting.
+
 **Zoom rail**
 *Problem:* Precise zoom control with a mouse wheel or pinch is fiddly, especially on touch devices.
 *Useful because:* A large log-scale slider with labeled ticks gives exact, repeatable zoom levels

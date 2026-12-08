@@ -9,8 +9,9 @@
  * branch of the zoom-% click - calls App.showZoomModal at user-action time),
  * and binds the modal's Close / max / speed inputs at this file's load.
  *
- * getMaxZoom / getWheelZoomSpeed stay defined in app.js (used in ~10 places
- * there) and are read here via App.*, as is getDeviceZoomCeiling since DEEP-ZOOM
+ * getMaxZoom / getWheelZoomSpeed / getScrollMode / isEdgePanEnabled stay defined
+ * in app.js (the wheel handler and the edge slide read them per event) and are
+ * read here via App.*, as is getDeviceZoomCeiling since DEEP-ZOOM
  * (the slider's max and its hint). Boundary rule: all shared dependencies
  * are read from App.* at call time, never captured at load, so load order
  * beyond "after app.js" does not matter. See ARCHITECTURE.md "Feature files /
@@ -45,8 +46,42 @@
     const speedPct = Math.round(speed * 100);
     document.getElementById('zoomSpeed').value = speedPct;
     document.getElementById('zoomSpeedVal').textContent = speed.toFixed(1);
+    // TRACKPAD-NAV: the scroll choice and the edge slide, as the device has them now.
+    setScrollModeRadio(App.getScrollMode());
+    document.getElementById('zoomEdgePanBtn').setAttribute('aria-pressed', App.isEdgePanEnabled() ? 'true' : 'false');
     App.showModal('zoomModal');
   }
+
+  // TRACKPAD-NAV (2026-11-30): what a scroll over the sheet does on this device. On macOS
+  // Auto tells a mouse wheel (zooms) from a trackpad's two fingers (slide the sheet) by the
+  // event itself; elsewhere Auto always zooms. The other two say it outright: Slides for a
+  // Windows touchpad, Zooms for the hardware Auto reads wrongly (a free-spinning wheel or a
+  // Magic Mouse scrolls like a trackpad). A pinch zooms in all three.
+  const SCROLL_MODE_HINTS = {
+    auto: 'A mouse wheel zooms. Two fingers on a trackpad slide the sheet. A pinch zooms.',
+    // Off macOS Auto cannot tell a touchpad from a wheel (sheet-nav-model.js), so it says so.
+    autoElsewhere: 'Any scroll zooms, and a pinch zooms. On a laptop touchpad, choose Slides to move the sheet with two fingers.',
+    zoom: 'Any scroll zooms where the pointer is, the mouse wheel\'s way. A pinch zooms too.',
+    pan: 'Any scroll slides the sheet. Pinch to zoom, or hold Ctrl and scroll.',
+  };
+  function scrollModeChoice() {
+    const on = document.querySelector('input[name="zoomScrollMode"]:checked');
+    return on ? on.value : 'auto';
+  }
+  function syncScrollModeHint() {
+    const mode = scrollModeChoice();
+    const key = mode === 'auto' && !window.SheetNavModel.isMacLikeNavigator(navigator) ? 'autoElsewhere' : mode;
+    document.getElementById('zoomScrollModeHint').textContent = SCROLL_MODE_HINTS[key] || '';
+  }
+  function setScrollModeRadio(mode) {
+    document.querySelectorAll('input[name="zoomScrollMode"]').forEach((r) => { r.checked = r.value === mode; });
+    syncScrollModeHint();
+  }
+  document.querySelectorAll('input[name="zoomScrollMode"]').forEach((r) => r.addEventListener('change', syncScrollModeHint));
+  document.getElementById('zoomEdgePanBtn').onclick = (e) => {
+    const b = e.currentTarget;
+    b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+  };
 
   document.getElementById('zoomModalClose').onclick = () => {
     const state = App.state;
@@ -54,7 +89,11 @@
     if (shownMaxPct == null || maxPct !== shownMaxPct) state.maxZoom = maxPct / 100;   // DEEP-ZOOM: an untouched slider leaves the project's ceiling alone
     const speedPct = parseInt(document.getElementById('zoomSpeed').value, 10);
     const speed = speedPct / 100;
-    try { localStorage.setItem('zoomSettings', JSON.stringify({ wheelZoomSpeed: speed })); } catch (_) {}
+    // TRACKPAD-NAV: three device settings under the one key (the sign-out key list clears it).
+    const scrollMode = scrollModeChoice();
+    const edgePan = document.getElementById('zoomEdgePanBtn').getAttribute('aria-pressed') === 'true';
+    try { localStorage.setItem('zoomSettings', JSON.stringify({ wheelZoomSpeed: speed, scrollMode, edgePan })); } catch (_) {}
+    App.reloadZoomPrefs();
     document.getElementById('zoomSpeedVal').textContent = speed.toFixed(1);
     if (state.zoom > App.getMaxZoom()) { state.zoom = App.getMaxZoom(); App.renderPdf(); }
     App.markProjectDirty();

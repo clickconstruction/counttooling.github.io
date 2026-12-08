@@ -70,7 +70,7 @@ test.describe('Drop-size peek + Drop sizes toggle', () => {
     await expect(page.locator('#dropSizesBtn')).toBeVisible();
 
     const chip = page.locator('#dropPeekChip');
-    const joint = await screenPointForPdf(page, { x: 100, y: 100 });
+    let joint = await screenPointForPdf(page, { x: 100, y: 100 });
     const farEnd = await screenPointForPdf(page, { x: 250, y: 100 });
     const empty = await screenPointForPdf(page, { x: 180, y: 200 });
 
@@ -106,6 +106,9 @@ test.describe('Drop-size peek + Drop sizes toggle', () => {
     await page.mouse.move(joint.x, joint.y);
     await page.mouse.wheel(0, -40);
     await expect(chip).toBeHidden();
+    // TRACKPAD-NAV: the wheel zoomed or slid the sheet (the device rule reads this synthetic
+    // scroll differently per platform); either way the joint is somewhere else on screen now.
+    joint = await screenPointForPdf(page, { x: 100, y: 100 });
 
     // Keydown dismisses (covers page nav / rotate / undo; Shift is inert).
     await page.mouse.click(joint.x, joint.y);

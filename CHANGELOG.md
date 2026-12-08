@@ -13,6 +13,74 @@ expired recovery UX" work occupies that slot).
 
 ---
 
+## feat(nav): the sheet works without a mouse wheel: slide, pinch, the edge slide, and M keeps the line (TRACKPAD-NAV, 2026-11-30)
+
+A field report from an estimator on a laptop (wendi, with a screen recording): to carry a gas
+line past the bottom of the screen she zoomed out with the pointer on the line's end, and
+nothing below came into view; she had learned to carry the pointer to the top of the screen and
+zoom out there. "Controls when not using a mouse are counterintuitive, slightly inverted."
+
+**The root.** The canvas `wheel` handler read one number, `deltaY`, and always zoomed about the
+pointer. That is right for a mouse wheel and wrong for a trackpad, which raises the same event
+for three different gestures:
+
+- its two-finger scroll zoomed, so there was no way to slide the sheet at all without Move or a
+  middle button, and a zoom about the pointer can never reveal what lies past the edge the
+  pointer is resting on (measured at 400%: three notches out with the pointer on the bottom
+  edge showed 1 pt more sheet below and 58 above; with it on the top edge, 58 below);
+- a sideways scroll did nothing;
+- its pinch arrives as a Ctrl-wheel whose sign is the opposite of the app's wheel, so spreading
+  two fingers zoomed OUT, at a hundredth of the speed.
+
+And the two keyboard ways around it both cost the line: M dropped the draft in flight, and L
+reopened the line type picker whenever the project had more than one type.
+
+**What changed.**
+
+1. **A wheel event is read by intent.** The new pure module sheet-nav-model.js `classifyWheel`
+   answers `zoom` (a mouse wheel: the same step and direction as before, to the pixel), `pinch`
+   (zoom the way the fingers move, about the pointer) or `pan` (slide the sheet). Which device
+   it was is a heuristic, since no browser says: line or page units and whole `wheelDeltaY`
+   notches are a wheel; a delta on both axes, or macOS's precise-scroll signature, is a
+   trackpad; one burst keeps its first verdict. It is conservative on purpose: with nothing to
+   read the device by, a scroll stays a zoom. Safari's gesture events are handled (it sends no
+   Ctrl-wheel, and unhandled it zoomed the whole page). `deltaMode` is now read before the
+   deltas, which makes Firefox report a wheel in lines rather than its pixel estimate.
+2. **Zoom Settings** gained the device's override, Scrolling over the sheet: Auto / Zooms /
+   Slides, and a switch for the edge slide. Both ride `zoomSettings` beside the wheel speed.
+   The first time Auto slides the sheet it says so once, with where to change it: a
+   free-spinning or "smooth scrolling" wheel and a Magic Mouse scroll in trackpad-style pixels
+   and will be read as a trackpad.
+3. **The edge slide.** While a band follows the pointer (a line, a run, a duct trace, a chain,
+   a measure, a rectangle's first corner), resting a mouse or trackpad pointer in the 48 px
+   band along an edge of the plan area for a quarter second slides the hidden sheet in, faster
+   nearer the edge, until the sheet's own border arrives. Nothing moves at Fit, under a
+   dialog, or for a finger (the loupe is its tool).
+4. **L arms the last line type.** With a type still selected and the Line tool down, L (and
+   the Line button) arm it with no dialog, as P has since T2-12. Pressed with the tool armed
+   it opens the picker, so another type is one more press.
+5. **M and the Move button keep the line in progress.** `resetToMove({ park: true })`: a
+   polyline or duct draft is left as it is (P / U resume it; Enter and Esc act on it from
+   Move; the duct trace, which used to outlive its tool unseen, is drawn in Move), and a Line
+   tool's first point is parked as `state.parkedLineStart`, a ring on the sheet, which L, the
+   type's quick key or its sidebar row pick back up. The status bar says what is waiting and
+   the key for it. A parked start lives only in Move and is never saved. This reverses the
+   MAP-RESETS note that M "drops the drafts in flight"; M still clears every rectangle corner
+   and settles a pending note, and Esc is still how a draft is dropped.
+
+**Not changed.** The mouse wheel's direction and step, the touch pinch and one-finger pan, the
+drag pan in Move (still free: the new pan limit only holds a scroll and the edge slide).
+
+**Tests.** sheet-nav-model.test.js (12), status-hint-model.test.js (the Move hints),
+trackpad-nav.spec.js (18). The suite's synthetic wheel events (`deltaY ±120`) classify as a
+mouse wheel on both platforms, so the zoom specs did not move.
+
+**Not yet verified on hardware.** Every wheel, pinch and gesture test here replays synthetic
+events in Chromium. The device rule has not met a real trackpad, a notched mouse, a
+smooth-scrolling mouse, Firefox or Safari: PUNCHLIST `TRACKPAD-WALK`.
+
+---
+
 ## docs: the hand-kept lists caught up to main at ec29abc (2026-10-14)
 
 A read of AGENTS.md, ARCHITECTURE.md, RECONSTITUTE.md, SUPABASE_SETUP.md, FEATURES.md,

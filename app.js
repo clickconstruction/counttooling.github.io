@@ -296,7 +296,7 @@
   const state = {
     pages: [], currentPage: 0, zoom: 1.0, tool: TOOL.NONE, scaleMode: SCALE_MODES.NONE,
     scalePointA: null, scalePointB: null, gridOriginPickMode: false, activeCounterType: null, activePolylineId: null, drawingPolyline: null,
-    quickLineStart: null, highlightStart: null, multiplyZoneStart: null, scaleZoneStart: null, deleteZoneStart: null, roomBoxStart: null, scheduleBoxStart: null, chainStart: null, ghostRectStart: null, placingGhost: null, placingGhostLast: null, placingGhostFromStamp: false, activeGhostId: null, draggingGhostIdx: null, draggingGhostLast: null, ghostDragMoved: false, justFinishedDragGhost: false, pendingRoomBox: null, pendingRoomBoxEdit: null, pendingMultiplyZone: null, pendingMultiplyZoneValue: null, pendingMultiplyZoneEdit: null, pendingScaleZone: null, pendingScaleZoneEdit: null, scaleModalApplyTarget: null, scaleCheckMode: false, pendingNote: null, editingNote: null, mousePos: { x: 0, y: 0 }, pan: { x: 0, y: 0 }, isPanning: false, panStart: null,
+    quickLineStart: null, parkedLineStart: null, highlightStart: null, multiplyZoneStart: null, scaleZoneStart: null, deleteZoneStart: null, roomBoxStart: null, scheduleBoxStart: null, chainStart: null, ghostRectStart: null, placingGhost: null, placingGhostLast: null, placingGhostFromStamp: false, activeGhostId: null, draggingGhostIdx: null, draggingGhostLast: null, ghostDragMoved: false, justFinishedDragGhost: false, pendingRoomBox: null, pendingRoomBoxEdit: null, pendingMultiplyZone: null, pendingMultiplyZoneValue: null, pendingMultiplyZoneEdit: null, pendingScaleZone: null, pendingScaleZoneEdit: null, scaleModalApplyTarget: null, scaleCheckMode: false, pendingNote: null, editingNote: null, mousePos: { x: 0, y: 0 }, pan: { x: 0, y: 0 }, isPanning: false, panStart: null,
     counters: [], lineTypes: [], activeLineTypeId: null, groupsEnabled: false, trade: null, stripPins: {}, ceilingHeightFt: null, makeUpFt: null, codes: null, bidCheck: { manual: {} }, bidCheckCollapsed: true, ctxTarget: null, selectedLineId: null, selectedLineIsPoly: false, selectedLinePageIdx: null, selectedDuctRunId: null, selectedDuctRunPageIdx: null, ductListCollapsed: false,
     counterSettings: { ...COUNTER_SETTINGS_DEFAULTS },   // per device: merged from localStorage below (MAP-SETTINGS)
     iconNames: {},
@@ -2329,6 +2329,16 @@
       drawBandCap(b, b.x - tanB.x, b.y - tanB.y);
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
+    if (state.tool === TOOL.NONE && state.parkedLineStart && state.parkedLineStart.pageIdx === state.currentPage) {
+      // TRACKPAD-NAV: a Line start kept by M / Move: a ring in the line type's colour
+      // marks where L picks the line back up. No band: nothing follows the pointer in Move.
+      const lt = state.lineTypes.find(l => l.id === state.parkedLineStart.lineTypeId);
+      const c = toCanvas(state.parkedLineStart.pt);
+      ctx.strokeStyle = lt?.color || '#4a9eff'; ctx.lineWidth = Math.max(lw, 2 * currentEffDpr); ctx.globalAlpha = lo; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(c.x, c.y, 8 * currentEffDpr, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(c.x, c.y, 2 * currentEffDpr, 0, Math.PI * 2); ctx.fillStyle = lt?.color || '#4a9eff'; ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     if (state.tool === TOOL.CHAIN && state.chainStart && state.chainStart.page === state.currentPage && state.mousePos) {
       // Chain rubber band: anchor (last placed counter) -> cursor, in the
       // selected line type's color, honoring the 45° snap toggle.
@@ -2426,7 +2436,9 @@
       const pts = state.drawingPolyline.points;
       ctx.strokeStyle = state.drawingPolyline.color || '#4a9eff'; ctx.lineWidth = lw; ctx.globalAlpha = lo; ctx.setLineDash(bandDash);
       const cps = pts.map(toCanvas);
-      if (state.mousePos) {
+      // TRACKPAD-NAV: a run kept in Move (M / the Move button, P picks it back up) shows
+      // its placed points only; the leg to the pointer belongs to the armed tool.
+      if (state.mousePos && state.tool === TOOL.POLYLINE) {
         let pmPdf = state.mousePos;
         if (lts.snapToHorizontalVertical) {
           const prev = pts[pts.length - 1];
@@ -2651,6 +2663,25 @@
     } catch (_) {}
     return 1;
   }
+  // TRACKPAD-NAV: the device's two scroll choices ride the same `zoomSettings` key as the
+  // wheel speed (features/zoom.js writes all three): `scrollMode` ('auto' | 'zoom' | 'pan',
+  // sheet-nav-model.js) and `edgePan` (the sheet slides when a line in progress is held at
+  // an edge; on unless switched off). Read on every wheel event and every edge-slide
+  // frame, so the parse is cached; features/zoom.js calls App.reloadZoomPrefs on Done.
+  let zoomPrefsCache = null;
+  function zoomPrefs() {
+    if (zoomPrefsCache) return zoomPrefsCache;
+    let j = null;
+    try { j = JSON.parse(localStorage.getItem('zoomSettings') || 'null'); } catch (_) { j = null; }
+    zoomPrefsCache = {
+      scrollMode: window.SheetNavModel.normalizeScrollMode(j && j.scrollMode),
+      edgePan: !(j && j.edgePan === false),
+    };
+    return zoomPrefsCache;
+  }
+  function reloadZoomPrefs() { zoomPrefsCache = null; }
+  function getScrollMode() { return zoomPrefs().scrollMode; }
+  function isEdgePanEnabled() { return zoomPrefs().edgePan; }
 
   function fitZoom() {
     const page = state.pages[state.currentPage];
@@ -2696,6 +2727,10 @@
   // SECTION: UI Render Functions
   function updateUI() {
     const t0 = performance.now();
+    // TRACKPAD-NAV: a kept Line start lives only in Move. Every arm path ends here, so a
+    // start the estimator did not pick back up (another tool, another line type from the
+    // picker) can never resurface later.
+    if (state.tool !== TOOL.NONE && state.parkedLineStart) state.parkedLineStart = null;
     // LEARN-LEAK: a lesson's palette leaves with its sheets (features/lessons.js), before the
     // sidebar draws the lists it would otherwise show.
     App.onLessonPaletteSync && App.onLessonPaletteSync();
@@ -3073,6 +3108,7 @@
   // handler calls this AFTER it sets the new tool.
   function clearToolStarts() {
     state.quickLineStart = null;
+    state.parkedLineStart = null;   // TRACKPAD-NAV: resetToMove and the Line arm keep it around this call
     state.highlightStart = null;
     state.multiplyZoneStart = null;
     state.scaleZoneStart = null;
@@ -3089,24 +3125,41 @@
     }
   }
   // MAP-RESETS (R09): the Move reset #moveBtn and the M hotkey share. The two used to
-  // clear different lists (M left a room or schedule corner drawing, D05). They still
-  // differ on purpose in two ways, named here: M keeps the selected counter (so
-  // its number key arms it again, see below) and drops the drafts in
-  // flight (a polyline or duct trace, a pending note); the button drops the
-  // counter and leaves a polyline draft for P to resume (T2-12).
+  // clear different lists (M left a room or schedule corner drawing, D05). They differ
+  // on purpose in one way now: M keeps the selected counter (so its number key arms it
+  // again, see below) and settles a pending note; the button drops the counter.
+  // TRACKPAD-NAV (2026-11-30): neither throws away a LINE in progress any more. Move is
+  // how a hand without a middle button slides the sheet, and until this change M cost
+  // the estimator the run they were in the middle of (field report, wendi). Both now
+  // `park`: a polyline or duct draft stays as it is (P / U pick it back up, T2-12; the
+  // Finish bar stays up; Esc still unwinds it), and a Line tool's first point is kept
+  // as state.parkedLineStart, a ring on the sheet, for L, the line type's quick key or
+  // its sidebar row to pick back up (keepLineStartAcross). Every other start still goes
+  // (clearToolStarts): a rectangle corner has no key to come back to.
   function resetToMove(opts) {
     const o = opts || {};
     if (state.aiming || state.aimPressTimer) cancelAiming();
+    const kept = !o.park ? null
+      : (state.tool === TOOL.LINE && state.quickLineStart && state.activeLineTypeId)
+        ? { pt: state.quickLineStart, pageIdx: state.currentPage, lineTypeId: state.activeLineTypeId }
+        : (state.tool === TOOL.NONE ? state.parkedLineStart : null);   // M twice keeps what M kept
     state.tool = TOOL.NONE;
     clearToolStarts();
+    state.parkedLineStart = kept;
     if (!o.keepCounter) state.activeCounterType = null;
-    if (o.dropDrafts) {
-      state.pendingNote = null; state.editingNote = null;
-      if (state.drawingPolyline) state.drawingPolyline = null;
-      if (App.clearDuctDraft) App.clearDuctDraft();   // M abandons a duct trace like a polyline one
-    }
+    if (o.dropNote) { state.pendingNote = null; state.editingNote = null; }
     updateUI();
     renderAnnotations();
+  }
+  // Arm the Line tool through `arm` and give it back the start M / Move kept, when it is
+  // the same sheet and the same line type. One place, so L, a quick key and a sidebar row
+  // cannot drift.
+  function keepLineStartAcross(arm) {
+    const kept = state.parkedLineStart;
+    arm();
+    if (kept && state.tool === TOOL.LINE && !state.quickLineStart && kept.pageIdx === state.currentPage && kept.lineTypeId === state.activeLineTypeId) {
+      state.quickLineStart = kept.pt;
+    }
   }
   // A second press deselects only what is ARMED: after M (Move) the counter is still the
   // selected one but its tool is down, and the lesson's "press M, then 1" left nothing armed
@@ -3121,11 +3174,14 @@
     updateUI();
   }
   function setActiveLineType(id) {
-    state.activeLineTypeId = state.activeLineTypeId === id && (state.tool === TOOL.LINE || state.tool === TOOL.POLYLINE) ? null : id;
-    state.tool = state.activeLineTypeId ? TOOL.LINE : TOOL.NONE;
-    clearToolStarts();
+    keepLineStartAcross(() => {
+      state.activeLineTypeId = state.activeLineTypeId === id && (state.tool === TOOL.LINE || state.tool === TOOL.POLYLINE) ? null : id;
+      state.tool = state.activeLineTypeId ? TOOL.LINE : TOOL.NONE;
+      clearToolStarts();
+    });
     if (state.activeLineTypeId) { collapsePagesSectionForPlacing(); closeMobileSidebar(); }
     updateUI();
+    if (state.quickLineStart) renderAnnotations();   // the kept start's band is back
   }
   // T2-08: every line-type create surface hands the user the pen, exactly as
   // counter create (features/counter.js) and the picker's Create tab already do.
@@ -3953,23 +4009,33 @@
     renderAnnotations();
   };
   document.getElementById('measureBtnSidebar').onclick = () => document.getElementById('measureBtn').click();
-  document.getElementById('moveBtn').onclick = () => resetToMove();
+  document.getElementById('moveBtn').onclick = () => resetToMove({ park: true });
   document.getElementById('quickLine').onclick = () => {
     if (!getPageScale(state.currentPage)) {
       showSetScaleFirstToast('Quick Line');
+      return;
+    }
+    // TRACKPAD-NAV (2026-11-30): with a line type still selected and the Line tool DOWN
+    // (after M, Esc, another tool), L arms that type again with no dialog, the way P has
+    // since T2-12, and picks up the start M kept. That is what makes "M, slide, L" one
+    // motion. Pressing L with the tool already armed opens the picker as before, so
+    // another type is one more press away. Not over a run in flight: that is P's to resume.
+    const lastLt = state.tool !== TOOL.LINE && !state.drawingPolyline && state.lineTypes.find((l) => l.id === state.activeLineTypeId);
+    if (lastLt || state.lineTypes.length === 1) {
+      // T2-08: exactly one line type — nothing to choose, arm it directly.
+      keepLineStartAcross(() => {
+        clearToolStarts();
+        if (!lastLt) state.activeLineTypeId = state.lineTypes[0].id;
+        armLineToolAfterCreate();
+      });
+      updateUI();
+      renderAnnotations();
       return;
     }
     // MAP-RESETS (D17): every start goes, not only the line's own; a highlight or
     // zone corner used to keep rubber-banding under Line.
     clearToolStarts();
     renderAnnotations();
-    // T2-08: exactly one line type — nothing to choose, arm it directly.
-    if (state.lineTypes.length === 1) {
-      state.activeLineTypeId = state.lineTypes[0].id;
-      armLineToolAfterCreate();
-      updateUI();
-      return;
-    }
     App.showChooseLineTypeModal();
   };
   document.getElementById('chainBtn').onclick = () => {
@@ -4012,7 +4078,8 @@
     // T2-12: an in-flight draft is resumed, never replaced — re-press mid-draw
     // (or after the T1-05 page-switch disarm left an orphan draft) just re-arms
     // the tool; before, the dialog reopened and Start silently discarded every
-    // clicked vertex. Finish/Esc/M remain the ways to start fresh.
+    // clicked vertex. Finish and Esc remain the ways to start fresh (M keeps the
+    // run since TRACKPAD-NAV, 2026-11-30: M, slide the sheet, P).
     if (state.drawingPolyline) { state.tool = TOOL.POLYLINE; updateUI(); return; }
     const activeLt = state.lineTypes.find(l => l.id === state.activeLineTypeId);
     if (activeLt) {
@@ -5823,6 +5890,13 @@
     }
   });
 
+  // A first click is down and a band follows the pointer to the next one: a line, a run,
+  // a duct trace, a chain, a measure, a rectangle tool's first corner, a ghost in hand.
+  // The mouse move redraws on it, and the edge slide (TRACKPAD-NAV) runs only while it holds.
+  function rubberBandLive() {
+    return (state.tool === TOOL.LINE && state.quickLineStart) || (state.tool === TOOL.POLYLINE && state.drawingPolyline && state.drawingPolyline.points.length >= 1) || (state.tool === TOOL.MEASURE && state.scaleMode === SCALE_MODES.POINT_B && state.scalePointA && !state.scalePointB) /* MEASURE-BAND: the dashed band to the second point follows the mouse, as it already followed the loupe */ || (state.tool === TOOL.HIGHLIGHT && state.highlightStart) || (state.tool === TOOL.MULTIPLY_ZONE && state.multiplyZoneStart) || (state.tool === TOOL.SCALE_ZONE && state.scaleZoneStart) || (state.tool === TOOL.ROOM && state.roomBoxStart) || (state.tool === TOOL.SCHEDULE && state.scheduleBoxStart) || (state.tool === TOOL.DELETE_ZONE && state.deleteZoneStart) || (state.tool === TOOL.CHAIN && state.chainStart) || (state.tool === TOOL.GHOST && (state.ghostRectStart || state.placingGhost)) || (state.tool === TOOL.DUCT && App.isDuctDrawing && App.isDuctDrawing());
+  }
+
   function handleCanvasMouseMove(e) {
     const pt = canvasPointFromEvent(e);
     const pdf = canvasToPdf(pt.x, pt.y);
@@ -5955,7 +6029,7 @@
       annotationModel.translateGhost(state.placingGhost, pdf.x - state.placingGhostLast.x, pdf.y - state.placingGhostLast.y);
       state.placingGhostLast = { x: pdf.x, y: pdf.y };
       renderAnnotations();
-    } else if ((state.tool === TOOL.LINE && state.quickLineStart) || (state.tool === TOOL.POLYLINE && state.drawingPolyline && state.drawingPolyline.points.length >= 1) || (state.tool === TOOL.MEASURE && state.scaleMode === SCALE_MODES.POINT_B && state.scalePointA && !state.scalePointB) /* MEASURE-BAND: the dashed band to the second point follows the mouse, as it already followed the loupe */ || (state.tool === TOOL.HIGHLIGHT && state.highlightStart) || (state.tool === TOOL.MULTIPLY_ZONE && state.multiplyZoneStart) || (state.tool === TOOL.SCALE_ZONE && state.scaleZoneStart) || (state.tool === TOOL.ROOM && state.roomBoxStart) || (state.tool === TOOL.SCHEDULE && state.scheduleBoxStart) || (state.tool === TOOL.DELETE_ZONE && state.deleteZoneStart) || (state.tool === TOOL.CHAIN && state.chainStart) || (state.tool === TOOL.GHOST && (state.ghostRectStart || state.placingGhost)) || (state.tool === TOOL.DUCT && App.isDuctDrawing && App.isDuctDrawing())) {
+    } else if (rubberBandLive()) {
       renderAnnotations();
     } else if (state.tool === TOOL.COUNTER && App.tagOverlayStale && App.tagOverlayStale()) {
       renderAnnotations();   // AUTO-PICK: the tag cue appears, moves to another tag, or goes
@@ -6147,10 +6221,22 @@
   (cWrapper || pdfCanvas).addEventListener('dblclick', (e) => handleCanvasDblClick(e));
   (cWrapper || pdfCanvas).addEventListener('contextmenu', (e) => handleContextMenu(e));
 
+  // TRACKPAD-NAV (2026-11-30): what one wheel event MEANS is sheet-nav-model.js
+  // `classifyWheel`. Until then every wheel event zoomed at the pointer, so a trackpad's
+  // two-finger scroll zoomed too (a laptop estimator could not slide the sheet with a
+  // line in progress) and its pinch, which browsers report as a Ctrl-wheel, zoomed the
+  // wrong way. Three intents now: 'zoom' is the mouse wheel, unchanged to the pixel;
+  // 'pinch' zooms the way the fingers move; 'pan' slides the sheet under them. The
+  // device's own choice (Zoom Settings: Auto / Always zoom / Always slide) rides
+  // getScrollMode().
+  const SheetNav = window.SheetNavModel;
+  const IS_MAC_LIKE = SheetNav.isMacLikePlatform((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform);
   let wheelZoomPending = false;
-  let wheelZoomAccum = 0;
+  let wheelZoomAccum = 0;        // mouse-wheel pixels waiting for the next frame (sign as before: -deltaY)
+  let wheelPinchAccum = 0;       // pinch exponent waiting for the next frame (zoom *= exp(-x))
   let wheelZoomCursor = null;
   let wheelZoomLastEventTs = 0;
+  let wheelBurst = null;         // { device, ts }: the model's read of the scroll in progress
   let zoomGestureDirection = 0;   // +1 zooming in, -1 out — biases which rungs prefetch first
   // Cap on the per-frame zoom step exponent: |x| <= 0.6 -> one rAF step can
   // change zoom by at most ~1.8x, no matter how many wheel deltas queued up
@@ -6161,44 +6247,186 @@
   // time we get to run, so applying the backlog would yank the view "after
   // the fact". Discard instead.
   const WHEEL_ZOOM_STALE_MS = 150;
+
+  // The one zoom-about-a-point step the wheel, the pinch and Safari's gesture events share:
+  // the sheet point under `pt` (plan-area px) stays under it.
+  function zoomSheetAbout(pt, newZoom) {
+    if (newZoom === state.zoom) return false;
+    zoomGestureDirection = newZoom > state.zoom ? 1 : -1;
+    const pdfX = (pt.x - state.pan.x) / state.zoom;
+    const pdfY = (pt.y - state.pan.y) / state.zoom;
+    state.pan.x = pt.x - pdfX * newZoom;
+    state.pan.y = pt.y - pdfY * newZoom;
+    state.zoom = newZoom;
+    updateContainerTransform();
+    syncZoomIndicators();   // full updateUI() waits for commitWheelZoom — see syncZoomIndicators
+    if (wheelZoomCommitTimer) clearTimeout(wheelZoomCommitTimer);
+    wheelZoomCommitTimer = setTimeout(commitWheelZoom, 150);
+    return true;
+  }
+
+  // A sheet's size on screen at the live zoom, or null with no page up.
+  function sheetScreenSize() {
+    const page = state.pages[state.currentPage];
+    if (!page || !page.pdfPage) return null;
+    const vp = page.pdfPage.getViewport({ scale: 1, rotation: page.rotation ?? 0 });
+    return { w: vp.width * state.zoom, h: vp.height * state.zoom };
+  }
+  // Slide the sheet by (dx, dy) screen px: a trackpad scroll and the edge slide both land
+  // here. Held by SheetNavModel.clampPanToSheet so a flick cannot lose the plan (a drag in
+  // Move keeps its own free pan). `client` is where the pointer rests: the sheet moved
+  // under it, so the band of a line in progress, the cursor and the live length are
+  // re-read exactly as a mouse move would. Returns false when the sheet had nowhere to go.
+  let sheetPanSettleTimer = null;
+  function panSheetBy(dx, dy, client) {
+    if (!state.pages.length || (!dx && !dy)) return false;
+    const r = (cWrapper || pdfCanvas).getBoundingClientRect();
+    const size = sheetScreenSize();
+    let next = { x: state.pan.x + dx, y: state.pan.y + dy };
+    if (size) next = SheetNav.clampPanToSheet(next, size.w, size.h, r.width, r.height, state.pan);
+    if (next.x === state.pan.x && next.y === state.pan.y) return false;
+    state.pan = next;
+    updateContainerTransform();
+    if (client) handleCanvasMouseMove({ clientX: client.x, clientY: client.y });
+    if (sheetPanSettleTimer) clearTimeout(sheetPanSettleTimer);
+    sheetPanSettleTimer = setTimeout(() => {
+      sheetPanSettleTimer = null;
+      scheduleCropTile();     // the slide settled: re-cover the new visible window
+      recutOverlayWindow();   // DEEP-ZOOM: and re-cut the overlay window
+    }, 150);
+    return true;
+  }
+  let wheelPanPending = false;
+  let wheelPanDX = 0, wheelPanDY = 0;
+  let wheelPanClient = null;
+  function queueWheelPan(dx, dy, e) {
+    wheelPanDX += dx; wheelPanDY += dy;
+    wheelPanClient = { x: e.clientX, y: e.clientY };
+    if (wheelPanPending) return;
+    wheelPanPending = true;
+    requestAnimationFrame(() => {
+      wheelPanPending = false;
+      const mx = wheelPanDX, my = wheelPanDY;
+      wheelPanDX = 0; wheelPanDY = 0;
+      // A scroll of +deltaY asks for what is BELOW, so the sheet goes up by it.
+      if (panSheetBy(-mx, -my, wheelPanClient)) noteScrollSlid();
+    });
+  }
+  // The first time Auto reads a scroll as a slide on this device, say so once, with the way
+  // back: an estimator whose wheel scrolls in trackpad-style pixels (a free-spinning or
+  // "smooth scrolling" wheel, a Magic Mouse) would otherwise just find zoom gone.
+  let scrollSlideNoticeShown = false;
+  function noteScrollSlid() {
+    if (scrollSlideNoticeShown || getScrollMode() !== 'auto') return;
+    scrollSlideNoticeShown = true;
+    try {
+      if (localStorage.getItem('clickcount-scroll-slide-notice')) return;
+      localStorage.setItem('clickcount-scroll-slide-notice', '1');
+    } catch (_) { /* a private window says it each session */ }
+    showToast('Scrolling slides the sheet. Pinch to zoom, or hold Ctrl and scroll. To change it, click the zoom percentage.', 7000);
+  }
+
   (cWrapper || pdfCanvas).addEventListener('wheel', (e) => {
     e.preventDefault();
-    let delta = -e.deltaY;
-    if (e.deltaMode === 1) delta *= 24;
-    else if (e.deltaMode === 2) delta *= 240;
-    wheelZoomAccum += delta;
+    const now = performance.now();
+    // deltaMode is read before the deltas: Firefox answers in pixels unless the page asks
+    // for the unit first, and a wheel reporting in lines is the surest sign of a mouse.
+    const ev = { deltaMode: e.deltaMode, deltaX: e.deltaX, deltaY: e.deltaY, wheelDeltaY: e.wheelDeltaY, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey };
+    const w = SheetNav.classifyWheel(ev, { mode: getScrollMode(), isMac: IS_MAC_LIKE, prev: wheelBurst, now });
+    wheelBurst = w.burst;
+    if (w.intent === 'pan') { queueWheelPan(w.dx, w.dy, e); return; }
+    if (w.intent === 'pinch') wheelPinchAccum += w.dy * SheetNav.PINCH_ZOOM_GAIN;
+    else wheelZoomAccum += -w.dy;
     wheelZoomCursor = canvasPointFromEvent(e);
-    wheelZoomLastEventTs = performance.now();
+    wheelZoomLastEventTs = now;
     if (!wheelZoomPending) {
       wheelZoomPending = true;
       requestAnimationFrame(() => {
         wheelZoomPending = false;
-        const delta = wheelZoomAccum;
-        wheelZoomAccum = 0;
-        if (delta === 0 || !wheelZoomCursor) return;
+        const delta = wheelZoomAccum, pinch = wheelPinchAccum;
+        wheelZoomAccum = 0; wheelPinchAccum = 0;
+        if ((delta === 0 && pinch === 0) || !wheelZoomCursor) return;
         if (performance.now() - wheelZoomLastEventTs > WHEEL_ZOOM_STALE_MS) return;   // stale backlog after a stall
         // Sign-safe exponential step: exp(-x) ~ (1 - x) for the small per-frame
         // deltas of a live gesture (same feel/direction as the old linear
         // factor), but it can never go <= 0 — the old `1 - x` flipped negative
         // for a big queued delta and the zoom clamp then slammed to 20%.
-        const x = Math.max(-WHEEL_ZOOM_STEP_CLAMP, Math.min(WHEEL_ZOOM_STEP_CLAMP, delta * 0.001 * getWheelZoomSpeed()));
+        const x = Math.max(-WHEEL_ZOOM_STEP_CLAMP, Math.min(WHEEL_ZOOM_STEP_CLAMP, delta * 0.001 * getWheelZoomSpeed() + pinch));
         const factor = Math.exp(-x);
         const newZoom = Math.max(0.2, Math.min(getMaxZoom(), state.zoom * factor));
-        if (newZoom === state.zoom) return;
-        zoomGestureDirection = newZoom > state.zoom ? 1 : -1;
-        const pt = wheelZoomCursor;
-        const pdfX = (pt.x - state.pan.x) / state.zoom;
-        const pdfY = (pt.y - state.pan.y) / state.zoom;
-        state.pan.x = pt.x - pdfX * newZoom;
-        state.pan.y = pt.y - pdfY * newZoom;
-        state.zoom = newZoom;
-        updateContainerTransform();
-        syncZoomIndicators();   // full updateUI() waits for commitWheelZoom — see syncZoomIndicators
-        if (wheelZoomCommitTimer) clearTimeout(wheelZoomCommitTimer);
-        wheelZoomCommitTimer = setTimeout(commitWheelZoom, 150);
+        zoomSheetAbout(wheelZoomCursor, newZoom);
       });
     }
   }, { passive: false });
+
+  // Safari reports a trackpad pinch as gesture events, never as a Ctrl-wheel, and with no
+  // handler it zooms the whole page instead of the sheet. `scale` is relative to the
+  // gesture's start, so each change sets the zoom outright. A finger pinch on a touch
+  // screen raises these as well; the touch handlers below own that one (pinchStartDistance).
+  let gestureStartZoom = null;
+  (cWrapper || pdfCanvas).addEventListener('gesturestart', (e) => {
+    e.preventDefault();
+    gestureStartZoom = state.pinchStartDistance ? null : state.zoom;
+  });
+  (cWrapper || pdfCanvas).addEventListener('gesturechange', (e) => {
+    e.preventDefault();
+    if (gestureStartZoom == null || state.pinchStartDistance || !(e.scale > 0)) return;
+    wheelZoomLastEventTs = performance.now();
+    zoomSheetAbout(canvasPointFromEvent(e), Math.max(0.2, Math.min(getMaxZoom(), gestureStartZoom * e.scale)));
+  });
+  (cWrapper || pdfCanvas).addEventListener('gestureend', (e) => {
+    e.preventDefault();
+    gestureStartZoom = null;
+  });
+
+  // TRACKPAD-NAV: the edge slide. A line in progress whose next point lies past the edge
+  // of the plan area used to need a pan (which only Move or a middle button gave) or a
+  // zoom-out from the far side of the screen. Now holding the pointer in the band along
+  // an edge (sheet-nav-model.js: 48 px, after a 250 ms rest) slides the hidden sheet into
+  // view under it, faster the nearer the edge, and stops when the sheet's own border
+  // reaches the edge. Mouse and trackpad pointers only (a finger has the loupe), only while a band
+  // follows the pointer (rubberBandLive), never under a dialog or a drag, and off with
+  // Zoom Settings' switch. The pointer is tracked on its own listeners so a touch tap's
+  // synthetic mousemove can never start a slide.
+  let edgePanPointer = null;   // { x, y } client px: the mouse's last place over the sheet
+  let edgePanRaf = 0;
+  let edgePanSince = 0;
+  let edgePanLastTs = 0;
+  function edgePanPush() {
+    if (!edgePanPointer || !state.pages.length || !isEdgePanEnabled() || !rubberBandLive()) return null;
+    if (state.isPanning || state.aiming || pointerDragLive()) return null;
+    if (document.querySelector('.modal-overlay.visible')) return null;
+    const r = (cWrapper || pdfCanvas).getBoundingClientRect();
+    const v = SheetNav.edgePanVelocity(edgePanPointer.x - r.left, edgePanPointer.y - r.top, r.width, r.height);
+    return (v.x || v.y) ? { v, r } : null;
+  }
+  function edgePanTick(ts) {
+    edgePanRaf = 0;
+    const push = edgePanPush();
+    if (!push) { edgePanSince = 0; return; }
+    if (!edgePanSince) { edgePanSince = ts; edgePanLastTs = ts; }
+    const dt = Math.min(0.05, Math.max(0, (ts - edgePanLastTs) / 1000));   // a stalled frame never jumps the sheet
+    edgePanLastTs = ts;
+    const size = sheetScreenSize();
+    if (size && ts - edgePanSince >= SheetNav.EDGE_PAN_DWELL_MS) {
+      const next = SheetNav.edgePanStep(state.pan, push.v, dt, size.w, size.h, push.r.width, push.r.height);
+      panSheetBy(next.x - state.pan.x, next.y - state.pan.y, edgePanPointer);
+    }
+    edgePanRaf = requestAnimationFrame(edgePanTick);
+  }
+  function edgePanKick() {
+    if (!edgePanRaf && edgePanPush()) edgePanRaf = requestAnimationFrame(edgePanTick);
+  }
+  const edgePanTrack = (e) => {
+    const onSheet = e.pointerType === 'mouse' && (e.target === cWrapper || (canvasContainer && canvasContainer.contains(e.target)));
+    edgePanPointer = onSheet ? { x: e.clientX, y: e.clientY } : null;
+    if (onSheet) edgePanKick();
+  };
+  ['pointermove', 'pointerdown', 'pointerup'].forEach((type) => (cWrapper || pdfCanvas).addEventListener(type, edgePanTrack));
+  (cWrapper || pdfCanvas).addEventListener('pointerleave', () => { edgePanPointer = null; });
+  // A key can arm the band with the pointer already resting at an edge (L picking a kept
+  // line start back up): look again once the key has done its work.
+  document.addEventListener('keyup', () => edgePanKick());
 
   (cWrapper || pdfCanvas).addEventListener('touchstart', (e) => {
     if (e.touches.length === 2) {
@@ -6426,7 +6654,7 @@
   // the pieces of a hotkey that aren't just "click this button". Keys here must
   // match the table; hotkeys.spec.js asserts full coverage both directions.
   const HOTKEY_RUNNERS = {
-    moveReset: () => resetToMove({ keepCounter: true, dropDrafts: true }),   // MAP-RESETS (D05)
+    moveReset: () => resetToMove({ keepCounter: true, dropNote: true, park: true }),   // MAP-RESETS (D05); TRACKPAD-NAV: a line in progress is kept
     toggleSnap: () => {
       state.lineTypeSettings.snapToHorizontalVertical = !state.lineTypeSettings.snapToHorizontalVertical;
       saveDisplaySettings();
@@ -6572,7 +6800,7 @@
     if (e.key === 'Enter' && state.drawingPolyline && state.drawingPolyline.points.length >= 2) finishPolyline(false);
     // Duct: Enter finishes the run (polyline conventions; features/duct-tool.js
     // ignores drafts with fewer than 2 vertices).
-    if (e.key === 'Enter' && state.tool === TOOL.DUCT && App.finishDuctRun) App.finishDuctRun();
+    if (e.key === 'Enter' && (state.tool === TOOL.DUCT || (state.tool === TOOL.NONE && state.drawingDuct)) && App.finishDuctRun) App.finishDuctRun();   // TRACKPAD-NAV: a trace kept in Move finishes like a kept polyline
     if (e.key === 'Enter' && state.tool === TOOL.EDIT_POLY) exitEditMode(true);
     // Chain: Enter ends the current run like the first Escape (tool stays
     // active — the next click starts a fresh chain); with no run in progress
@@ -6692,6 +6920,12 @@
   App.getMaxZoom = getMaxZoom;
   App.buildCanvasExportData = buildCanvasExportData;
   App.getWheelZoomSpeed = getWheelZoomSpeed;
+  // TRACKPAD-NAV (sheet-nav-model.js): the device's scroll choices for features/zoom.js
+  // (read, and re-read after Done), and the one sheet slide for the specs.
+  App.getScrollMode = getScrollMode;
+  App.isEdgePanEnabled = isEdgePanEnabled;
+  App.reloadZoomPrefs = reloadZoomPrefs;
+  App.panSheetBy = panSheetBy;
   // Zoom rail deps (features/zoom-rail.js): publish-only — the wheel/pinch
   // paths in this file keep using them directly.
   App.doZoomIn = doZoomIn;
@@ -6808,7 +7042,7 @@
   App.setActiveCounterType = setActiveCounterType;
   App.setActiveLineType = setActiveLineType;
   App.clearToolStarts = clearToolStarts;   // MAP-RESETS: every tool's pending start, the one list (R10's Esc table calls it)
-  App.resetToMove = resetToMove;           // MAP-RESETS: the Move reset (#moveBtn, M); opts { keepCounter, dropDrafts }
+  App.resetToMove = resetToMove;           // MAP-RESETS: the Move reset (#moveBtn, M); opts { keepCounter, dropNote, park }
   // T2-08 arm-on-create (features/quick-line.js + features/choose-create-line-type.js).
   App.armLineToolAfterCreate = armLineToolAfterCreate;
   // B9 (J1 J15): the picker-modal arm paths (features/counter.js,

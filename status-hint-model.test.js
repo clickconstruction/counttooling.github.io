@@ -44,6 +44,16 @@ test('every TOOL has its hint (or none), and a plain hint is keyed as itself', (
   for (const tool of [TOOL.NONE, TOOL.GHOST, TOOL.DROP, undefined]) {
     assert.deepStrictEqual(hint({ tool }), { text: '', keyed: '' }, 'tool ' + tool);
   }
+  // TRACKPAD-NAV: Move says what it is keeping and the key that picks it back up; a
+  // finger is told the button. A Line start kept on another sheet says nothing here.
+  plain({ tool: TOOL.NONE, drawingPolyline: { points: [] } }, 'Run kept · press P to carry on');
+  plain({ tool: TOOL.NONE, drawingDuct: { vertices: [] } }, 'Duct run kept · press U to carry on');
+  plain({ tool: TOOL.NONE, currentPage: 2, parkedLineStart: { pt: { x: 1, y: 1 }, pageIdx: 2, lineTypeId: 'a' } }, 'Line start kept · press L to carry on');
+  plain({ tool: TOOL.NONE, currentPage: 2, parkedLineStart: { pt: { x: 1, y: 1 }, pageIdx: 2, lineTypeId: 'a' } }, 'Line start kept · tap Line to carry on', 'Tap');
+  plain({ tool: TOOL.NONE, drawingPolyline: { points: [] } }, 'Run kept · tap Polyline to carry on', 'Tap');
+  plain({ tool: TOOL.NONE, currentPage: 1, parkedLineStart: { pt: { x: 1, y: 1 }, pageIdx: 2, lineTypeId: 'a' } }, '');
+  // Only Move: a draft left under another tool is that tool's line to write.
+  plain({ tool: TOOL.GHOST, drawingPolyline: { points: [] } }, '');
   // Every TOOL value was asked above; a new TOOL fails here until it is decided.
   const asked = new Set([TOOL.MEASURE, TOOL.SCALE, TOOL.LINE, TOOL.POLYLINE, TOOL.DUCT, ...rects.map((r) => r[0]),
     TOOL.NOTE, TOOL.COUNTER, TOOL.SCHEDULE, TOOL.CHAIN, TOOL.EDIT_POLY, TOOL.NONE, TOOL.GHOST, TOOL.DROP]);

@@ -1,7 +1,7 @@
 ---
 title: Reviewing every bid: the Overseer role
 description: The Overseer role gives one person a read-only window into every bid in the company: an All Bids board, one click to open any takeoff, and no way to change anything.
-updated: 2026-10-13
+updated: 2026-11-30
 order: 7.5
 icon: hide-marks
 category: Collaboration
@@ -62,7 +62,8 @@ Everything below works while viewing, this is the overseer's full toolkit.
 - **Browse the sheets**: click pages in the sidebar's **Pages** list; pages that have markups
   show a small count badge under their number. The pager at the bottom of the canvas steps
   through sheets too.
-- **Zoom and pan**: scroll (or pinch) to zoom, drag with the **Move** [[move]] tool to pan;
+- **Zoom and pan**: roll the mouse wheel (or pinch) to zoom, drag with the **Move** [[move]] tool to pan;
+  on a trackpad, two fingers slide the sheet;
   the − / + controls and fit button live in the bottom-right corner.
 - **Multiple canvases**: if the estimator split a sheet into canvases (the `(1/3)` control at
   the bottom), click it to flip between them. You can view every canvas; you just can't add one.

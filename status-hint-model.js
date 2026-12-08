@@ -10,7 +10,8 @@
 //
 // Pure: no state, no DOM, no App. Everything arrives as arguments:
 //   s        the state-ish fields the ladder reads (tool, aiming, scaleMode, the rect tools'
-//            first corners, quickLineStart, chainStart + currentPage)
+//            first corners, quickLineStart, chainStart + currentPage, and in Move the
+//            line in progress it kept: drawingPolyline, drawingDuct, parkedLineStart)
 //   press    'Click' (mouse) or 'Tap' (finger), picked live by the caller (B9)
 //   readouts { draw, duct, tag, chain }: each a string or a function returning one, '' for
 //            none. A function is only called for the tool that shows it, so the caller can
@@ -89,7 +90,16 @@ function toolHintFor(s, press, readouts, enums) {
       text = 'Edit polyline · drag a vertex · right-click a vertex';
       break;
     default:
-      text = '';   // NONE (Move), GHOST, DROP: no hint
+      // GHOST, DROP: no hint. Move has one only while it holds a line in progress that M
+      // or the Move button kept (TRACKPAD-NAV, 2026-11-30): what is waiting, and the key
+      // that picks it back up. A finger has no keys, so it is told the button.
+      text = '';
+      if (st.tool === TOOL.NONE) {
+        const key = (k, btn) => (p === 'Tap' ? 'tap ' + btn : 'press ' + k) + ' to carry on';
+        if (st.drawingPolyline) text = 'Run kept · ' + key('P', 'Polyline');
+        else if (st.drawingDuct) text = 'Duct run kept · ' + key('U', 'Duct');
+        else if (st.parkedLineStart && st.parkedLineStart.pageIdx === st.currentPage) text = 'Line start kept · ' + key('L', 'Line');
+      }
   }
   if (!text) return { text: '', keyed: '' };
   if (live) return { text: text + ': ' + live, keyed: text + ': ' + placeholder };

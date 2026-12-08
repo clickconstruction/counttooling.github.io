@@ -88,6 +88,9 @@ Move card in plain words, 2026-09-28) carried its own entry and its guide word. 
 - **ARCHITECTURE.md's pdf-tile-cache.js row** still said the crop tile and the tile grid "stay in
   app.js for stage 2" and counted a 13-entry ctx; stage 2 moved both in long ago. Rewritten with
   the ZOOM-EDGES change above.
+
+---
+
 ## feat(nav): the sheet works without a mouse wheel: slide, pinch, the edge slide, and M keeps the line (TRACKPAD-NAV, 2026-11-30)
 
 A field report from an estimator on a laptop (wendi, with a screen recording): to carry a gas

@@ -151,3 +151,39 @@ Live check: see CHANGELOG.md's DEEP-ZOOM entry.
 Assumed, Will to confirm: the ceiling is 5000%, and phones and small-cap devices hold 1200%.
 Open as PUNCHLIST row DEEP-ZOOM-CONFIRM (2026-10-14), together with the run on Wendi's machine
 under Tests above.
+
+## Follow-up: ZOOM-EDGES (2026-12-02)
+
+Wendi, through Robert: "regarding zooming on a trackpad, the change when the cursor is in the
+center of the screen is noticable, but not towards the edges of the screen." The change is this
+one. Measured on the real app, the restaurant sheet, a wheel zoom to about 3000% at Retina
+density, sampling the sharp layer (`#cropCanvas`) across the view every 40 ms:
+
+| window | pointer | sharp at the centre | sharp at the pointer | sharp everywhere |
+|---|---|---|---|---|
+| 1512 x 982 | centre | 0.7 s | 0.7 s | 1.8 s |
+| 1512 x 982 | a corner | 0.7 s | 1.6 s | 2.0 s |
+| 1728 x 1117, no `navigator.deviceMemory` | a corner | 0.7 s | 2.9 s | never (13 rasters every 3 s, for good) |
+
+Three causes, all in pdf-tile-cache.js, none in the wheel handler (the zoom itself holds the
+point under the pointer at every position):
+
+1. The grid's cells filled outward from the view's centre, one at a time, and each landed cell
+   went back through the 200 ms settle before the next was asked for. Twelve cells took 2.5 s on
+   a sheet that rasters in 20 ms a cell, and the pointer's corner was last.
+2. The zoom commit paints the whole window sharp first (the commit tile). The moment the soft
+   full-page base landed under it the tile was dropped, the view went soft, and the grid started
+   from the centre.
+3. One screen of cells at density 2 can pass the grid's budget (12 Mpx without
+   `navigator.deviceMemory`, which is Safari and Firefox; 32 Mpx at 8 GB). The farthest cell, a
+   corner, was evicted, rastered again and evicted again while the view stood.
+
+Fixed: the fill starts under the pointer; a landed cell asks for the next at once; a cell on
+screen is never evicted; and the commit tile is kept, its box re-authored in the new base's
+units, until the grid behind it can replace all of it. After: every row of the table is sharp
+everywhere at about 0.3 s, and nothing rasters once the view is whole. Pinned by
+zoom-edges.spec.js; the details are in CHANGELOG.md's ZOOM-EDGES entry.
+
+Not measured: Wendi's own machine and browser. If the edges still lag there, her Save Status
+export's `display` block (the row DEEP-ZOOM-CONFIRM already asks for) says which case she is in.
+

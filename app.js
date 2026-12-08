@@ -1640,6 +1640,7 @@
     isRenderInFlight: () => !!pdfRenderTask,
     getLastPaintedPdfPage: () => lastPaintedPdfPage,
     getZoomGestureDirection: () => zoomGestureDirection,
+    getFocusPoint: () => state.mousePos,   // ZOOM-EDGES: the tile grid fills outward from the pointer (sheet points)
   });
   // renderPdf's cache accounting increments .hits/.misses on this shared
   // object (never reassigned — a direct reference is safe).
@@ -1807,9 +1808,9 @@
       pdfBitmapCacheStats.hits++;
       noteZoomCrispPaint();
       // The base at this display zoom just painted: a tile authored against a
-      // DIFFERENT base zoom is now in the wrong container units — retire it.
-      { const ctk = pdfTileCache.getCropTileKey();
-        if (ctk && ctk.baseZoom !== lastRenderedZoom) clearCropTile(); }
+      // DIFFERENT base zoom is now in the wrong container units — retire it, or
+      // where this base is clamped soft re-author its box (rebaseCropTile, ZOOM-EDGES).
+      pdfTileCache.rebaseCropTile();
       renderAnnotations();
       schedulePdfBitmapPrefetch();
       scheduleCropTile();
@@ -1930,10 +1931,10 @@
       noteZoomCrispPaint();
       // The crisp base at this zoom just painted: a commit tile authored
       // against the OLD base zoom is now in the wrong container units and no
-      // longer needed — retire it (the deficit path re-tiles via the
-      // schedule below when the base is clamped soft).
-      { const ctk = pdfTileCache.getCropTileKey();
-        if (ctk && ctk.baseZoom !== lastRenderedZoom) clearCropTile(); }
+      // longer needed — retire it. Where the base is clamped soft the tile is
+      // kept, re-authored, until the grid the schedule below fills can replace
+      // all of it (rebaseCropTile, ZOOM-EDGES).
+      pdfTileCache.rebaseCropTile();
       renderAnnotations();
       schedulePdfBitmapPrefetch();
       scheduleCropTile();

@@ -350,7 +350,7 @@
   exceptions, `npm run check:courses` runs it alone; see
   [scripts/score-courses.js](scripts/score-courses.js)) — fourteen steps. Fast, no browser/cloud. Add new check steps to the `STEPS` table in
   scripts/check.js. [.github/workflows/ci.yml](.github/workflows/ci.yml)
-  runs it on every push/PR (Node 20), plus an **e2e job** running the Playwright
+  runs it on every push/PR (Node 20, on `ubuntu-24.04`, pinned: `ubuntu-latest` moved to 26.04, which the locked Playwright has no Chromium for; move it with a Playwright bump and regenerated linux baselines, regen-baselines.yml pins the same image), plus an **e2e job** running the Playwright
   suite split four ways by file (`--shard=N/4`, one runner each, `fail-fast: false`,
   one retry; chromium, own `npx serve` via the config's webServer; render-pixels
   runs against the committed `*-chromium-linux.png` baselines, and cloud-gated specs
@@ -426,7 +426,9 @@
   `profiles.is_digital_twin` required; see PipeTooling's `docs/DIGITAL_TWINS_PLAN.md`),
   `manage-user` (the CT↔PT user bridge — PipeTooling is the system of record for
   people and commands account provisioning/flagging/retirement here over
-  `X-Bridge-Secret` / `CT_MANAGE_USER_SECRET`; server→server only, never a browser),
+  `X-Bridge-Secret` / `CT_MANAGE_USER_SECRET`; server→server only, never a browser; since
+  2026-11-26 its `roster` verb sends `is_overseer` and `is_lead` beside `is_admin`, and
+  `set_flags` sets a seat's admin, overseer and lead flags, never switching off the last admin),
   `import-takeoff` (the agent door for a headless takeoff: an agent POSTs a
   `takeoff.json` and the marks land as a normal, twin-owned project; contract in
   [TAKEOFF_IMPORT.md](TAKEOFF_IMPORT.md), scorer in takeoff-eval.js);

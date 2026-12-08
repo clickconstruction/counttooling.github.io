@@ -6231,7 +6231,7 @@
   // device's own choice (Zoom Settings: Auto / Always zoom / Always slide) rides
   // getScrollMode().
   const SheetNav = window.SheetNavModel;
-  const IS_MAC_LIKE = SheetNav.isMacLikePlatform((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform);
+  const IS_MAC_LIKE = SheetNav.isMacLikeNavigator(navigator);   // Auto reads a trackpad on macOS only (the model's header says why)
   let wheelZoomPending = false;
   let wheelZoomAccum = 0;        // mouse-wheel pixels waiting for the next frame (sign as before: -deltaY)
   let wheelPinchAccum = 0;       // pinch exponent waiting for the next frame (zoom *= exp(-x))

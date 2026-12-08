@@ -15,7 +15,7 @@ const lineWheel = (lines) => ({ deltaMode: 1, deltaX: 0, deltaY: lines });
 const pinch = (dy) => ({ deltaMode: 0, deltaX: 0, deltaY: dy, wheelDeltaY: Math.round(-3 * dy), ctrlKey: true });
 const classify = (ev, opts) => m.classifyWheel(ev, Object.assign({ mode: 'auto', isMac: true, prev: null, now: 1000 }, opts));
 
-test('Auto: a notched wheel zooms and a trackpad slides, on a Mac and off it', () => {
+test('Auto on macOS: a notched wheel zooms and a trackpad slides; off it, every scroll zooms', () => {
   assert.strictEqual(classify(macWheel(1)).intent, 'zoom');
   assert.strictEqual(classify(macWheel(-3)).intent, 'zoom');
   assert.strictEqual(classify(macWheel(10)).intent, 'zoom');   // a fast spin: 40.0024 px, -120
@@ -23,7 +23,13 @@ test('Auto: a notched wheel zooms and a trackpad slides, on a Mac and off it', (
   assert.strictEqual(classify(macTrackpad(-1)).intent, 'pan');
   assert.strictEqual(classify(winWheel(1), { isMac: false }).intent, 'zoom');
   assert.strictEqual(classify(winWheel(-2), { isMac: false }).intent, 'zoom');
-  assert.strictEqual(classify(winTouchpad(7), { isMac: false }).intent, 'pan');
+  // Off macOS Auto never reads a trackpad: a precision touchpad's pixels, a high-resolution
+  // wheel's sub-notch pixels and an odd synthetic wheel all look alike there, so all zoom.
+  assert.strictEqual(classify(winTouchpad(7), { isMac: false }).intent, 'zoom');
+  assert.strictEqual(classify(winTouchpad(7, 3), { isMac: false }).intent, 'zoom');
+  assert.strictEqual(classify(macTrackpad(12), { isMac: false }).intent, 'zoom');
+  // zoom-edges.spec.js's wheel (deltaY 200, wheelDeltaY 200): a zoom on both.
+  for (const isMac of [true, false]) assert.strictEqual(classify({ deltaMode: 0, deltaX: 0, deltaY: 200, wheelDeltaY: 200 }, { isMac }).intent, 'zoom');
   // A wheel reporting in lines or pages is a wheel anywhere (Firefox).
   assert.strictEqual(classify(lineWheel(3)).intent, 'zoom');
   assert.strictEqual(classify(lineWheel(-3), { isMac: false }).intent, 'zoom');
@@ -57,9 +63,10 @@ test('the rule is conservative: with nothing to read the device by, a scroll sta
   assert.strictEqual(classify({ deltaMode: 0, deltaX: 0, deltaY: -40, wheelDeltaY: 120 }).intent, 'zoom');
 });
 
-test('a delta on both axes is two fingers; a sideways-only delta always slides', () => {
+test('on macOS a delta on both axes is two fingers; a sideways-only delta slides anywhere', () => {
   assert.strictEqual(classify(macTrackpad(5, 3)).intent, 'pan');
-  assert.strictEqual(classify({ deltaMode: 0, deltaX: 3, deltaY: 5 }, { isMac: false }).intent, 'pan');   // no legacy field, still two axes
+  assert.strictEqual(classify({ deltaMode: 0, deltaX: 3, deltaY: 5 }).intent, 'pan');   // no legacy field, still two axes
+  assert.strictEqual(classify({ deltaMode: 0, deltaX: 3, deltaY: 5 }, { isMac: false }).intent, 'zoom');
   const side = classify({ deltaMode: 0, deltaX: 100, deltaY: 0, wheelDeltaY: 0, shiftKey: true }, { isMac: false, mode: 'zoom' });
   assert.deepStrictEqual([side.intent, side.dx, side.dy], ['pan', 100, 0]);   // Shift + wheel, even with "always zoom"
 });
@@ -108,6 +115,14 @@ test('one burst keeps its first verdict; a pause, or a wheel in lines, reads the
   assert.strictEqual(classify(pinch(2), { prev: first.burst, now: 1010 }).burst, first.burst);
   assert.strictEqual(classify({ deltaMode: 0, deltaX: 9, deltaY: 0, wheelDeltaY: 0 }, { prev: first.burst, now: 1010 }).burst, first.burst);
   assert.strictEqual(classify(pinch(2)).burst, null);
+});
+
+test('isMacLikeNavigator prefers userAgentData and falls back to platform', () => {
+  assert.strictEqual(m.isMacLikeNavigator({ userAgentData: { platform: 'macOS' }, platform: 'Win32' }), true);
+  assert.strictEqual(m.isMacLikeNavigator({ userAgentData: { platform: 'Windows' }, platform: 'MacIntel' }), false);
+  assert.strictEqual(m.isMacLikeNavigator({ platform: 'MacIntel' }), true);
+  assert.strictEqual(m.isMacLikeNavigator({ userAgentData: { platform: '' }, platform: 'Linux x86_64' }), false);
+  assert.strictEqual(m.isMacLikeNavigator(null), false);
 });
 
 test('isMacLikePlatform reads the platform strings browsers give', () => {

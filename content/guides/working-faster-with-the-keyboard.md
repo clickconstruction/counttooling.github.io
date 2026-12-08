@@ -48,10 +48,11 @@ A laptop's trackpad works the plan on its own.
 
 - **Two fingers slide the sheet.** Up, down or sideways, with a line in progress or not.
 - **Pinch zooms** where the pointer is. So does a scroll with `Ctrl` (or `Cmd`) held.
-- **A mouse wheel still zooms**, as it always has. The app tells the two apart. If it
-  reads your mouse wrongly (a free-spinning wheel can look like a trackpad), click the
-  zoom percentage in the footer and set **Scrolling over the sheet** to **Zooms** or
-  **Slides**.
+- **A mouse wheel still zooms**, as it always has. On a Mac the app tells the two apart.
+  If it reads your mouse wrongly (a free-spinning wheel can look like a trackpad), click
+  the zoom percentage in the footer and set **Scrolling over the sheet** to **Zooms**.
+- **On Windows**, scrolling zooms until you say otherwise: click the zoom percentage and
+  set **Scrolling over the sheet** to **Slides** to use a laptop touchpad this way.
 - **Hold a line at the edge.** While a line is in progress, rest the pointer at the edge
   of the plan and the sheet slides to show what is past it. The same dialog switches this
   off.

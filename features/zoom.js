@@ -52,12 +52,15 @@
     App.showModal('zoomModal');
   }
 
-  // TRACKPAD-NAV (2026-11-30): what a scroll over the sheet does on this device. Auto
-  // tells a mouse wheel (zooms) from a trackpad's two fingers (slide the sheet) by the
-  // event itself; the other two say it outright, for the hardware Auto reads wrongly (a
-  // free-spinning wheel or a Magic Mouse scrolls like a trackpad). A pinch zooms in all three.
+  // TRACKPAD-NAV (2026-11-30): what a scroll over the sheet does on this device. On macOS
+  // Auto tells a mouse wheel (zooms) from a trackpad's two fingers (slide the sheet) by the
+  // event itself; elsewhere Auto always zooms. The other two say it outright: Slides for a
+  // Windows touchpad, Zooms for the hardware Auto reads wrongly (a free-spinning wheel or a
+  // Magic Mouse scrolls like a trackpad). A pinch zooms in all three.
   const SCROLL_MODE_HINTS = {
     auto: 'A mouse wheel zooms. Two fingers on a trackpad slide the sheet. A pinch zooms.',
+    // Off macOS Auto cannot tell a touchpad from a wheel (sheet-nav-model.js), so it says so.
+    autoElsewhere: 'Any scroll zooms, and a pinch zooms. On a laptop touchpad, choose Slides to move the sheet with two fingers.',
     zoom: 'Any scroll zooms where the pointer is, the mouse wheel\'s way. A pinch zooms too.',
     pan: 'Any scroll slides the sheet. Pinch to zoom, or hold Ctrl and scroll.',
   };
@@ -65,13 +68,16 @@
     const on = document.querySelector('input[name="zoomScrollMode"]:checked');
     return on ? on.value : 'auto';
   }
+  function syncScrollModeHint() {
+    const mode = scrollModeChoice();
+    const key = mode === 'auto' && !window.SheetNavModel.isMacLikeNavigator(navigator) ? 'autoElsewhere' : mode;
+    document.getElementById('zoomScrollModeHint').textContent = SCROLL_MODE_HINTS[key] || '';
+  }
   function setScrollModeRadio(mode) {
     document.querySelectorAll('input[name="zoomScrollMode"]').forEach((r) => { r.checked = r.value === mode; });
-    document.getElementById('zoomScrollModeHint').textContent = SCROLL_MODE_HINTS[scrollModeChoice()] || '';
+    syncScrollModeHint();
   }
-  document.querySelectorAll('input[name="zoomScrollMode"]').forEach((r) => {
-    r.addEventListener('change', () => { document.getElementById('zoomScrollModeHint').textContent = SCROLL_MODE_HINTS[scrollModeChoice()] || ''; });
-  });
+  document.querySelectorAll('input[name="zoomScrollMode"]').forEach((r) => r.addEventListener('change', syncScrollModeHint));
   document.getElementById('zoomEdgePanBtn').onclick = (e) => {
     const b = e.currentTarget;
     b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');

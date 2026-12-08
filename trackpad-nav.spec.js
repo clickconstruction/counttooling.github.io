@@ -18,8 +18,16 @@
 const { test, expect } = require('@playwright/test');
 const { bootApp, uploadPdf, collectConsoleErrors, PDFS } = require('./spec-helpers');
 
-/** Boot on the one-page test sheet with a scale, two line types and a known view. */
-async function boot(page) {
+/**
+ * Boot on the one-page test sheet with a scale, two line types and a known view.
+ * Auto reads a trackpad on macOS only (sheet-nav-model.js says why), and the suite's browser
+ * reports Windows or Linux, so the page is told it is a Mac unless a test is about the others.
+ */
+async function boot(page, opts = {}) {
+  await page.addInitScript((p) => {
+    Object.defineProperty(navigator, 'platform', { get: () => p.legacy });
+    Object.defineProperty(navigator, 'userAgentData', { get: () => ({ platform: p.ua }) });
+  }, opts.mac === false ? { legacy: 'Win32', ua: 'Windows' } : { legacy: 'MacIntel', ua: 'macOS' });
   await bootApp(page, { viewport: { width: 1300, height: 900 } });
   await uploadPdf(page, PDFS.onePage);
   await page.evaluate(() => {
@@ -204,6 +212,45 @@ test.describe('TRACKPAD-NAV: slide, pinch and zoom by intent', () => {
     expect(slid.y).toBeCloseTo(z.y - 100, 6);
     await wheel(page, { x: 400, y: 300 }, PINCH(-3), 5);
     expect((await view(page)).zoom).toBeGreaterThan(slid.zoom);
+  });
+});
+
+test.describe('TRACKPAD-NAV: off macOS, Auto never guesses a trackpad', () => {
+  /** @type {ReturnType<typeof collectConsoleErrors>} */
+  let errors;
+  test.beforeEach(async ({ page }) => { errors = collectConsoleErrors(page); await boot(page, { mac: false }); });
+  test.afterEach(() => { errors.assertNoErrors(); });
+
+  test('every plain scroll zooms in Auto, Slides is the touchpad setting, and the pinch is right in both', async ({ page }) => {
+    const at = { x: 400, y: 300 };
+    // The shapes a Windows touchpad, a high-resolution wheel and zoom-edges.spec.js's own
+    // synthetic wheel share: whole pixels, no whole notch. All zoom, none slides.
+    for (const init of [TWO_FINGERS(12, 3), TWO_FINGERS(12), { deltaY: 200 }, MOUSE_NOTCH_IN]) {
+      const before = await view(page);
+      await wheel(page, at, init);
+      const after = await view(page);
+      expect(after.zoom, JSON.stringify(init)).toBeGreaterThan(before.zoom);
+      expect((at.x - after.x) / after.zoom).toBeCloseTo((at.x - before.x) / before.zoom, 3);
+    }
+    // No slide happened, so no notice either.
+    expect(await page.evaluate(() => localStorage.getItem('clickcount-scroll-slide-notice'))).toBe(null);
+    // The pinch is fixed here too.
+    const z = await view(page);
+    await wheel(page, at, PINCH(-3), 5);
+    expect((await view(page)).zoom).toBeGreaterThan(z.zoom);
+    // The dialog says what Auto does on this machine, and Slides turns the two fingers on.
+    await page.evaluate(() => window.App.showZoomModal());
+    await expect(page.locator('#zoomScrollModeHint')).toContainText('choose Slides');
+    await page.locator('#zoomModal .radio-seg label:has(input[value="pan"])').click();
+    await expect(page.locator('#zoomScrollModeHint')).toContainText('Any scroll slides');
+    await page.locator('#zoomModalClose').click();
+    const s0 = await view(page);
+    await wheel(page, at, TWO_FINGERS(12, 3), 5);
+    const s1 = await view(page);
+    expect(s1.zoom).toBe(s0.zoom);
+    expect(s1.y).toBeCloseTo(s0.y - 60, 6);
+    await wheel(page, at, PINCH(-3), 5);
+    expect((await view(page)).zoom).toBeGreaterThan(s1.zoom);
   });
 });
 

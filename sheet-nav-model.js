@@ -28,13 +28,16 @@
 //
 //   - A delta in lines or pages (deltaMode 1 / 2) is a wheel.
 //   - A sideways-only delta always slides the sheet: nothing else it could mean.
-//   - A delta on both axes at once is a two-finger scroll.
-//   - `wheelDeltaY` in whole notches (a multiple of 120) is a wheel, unless it is exactly
-//     -3 x deltaY on a whole-pixel delta, which is how macOS reports a precise scroll.
-//   - With no `wheelDeltaY` to read at all, a scroll stays a wheel.
+//   - OFF macOS, Auto never reads a trackpad: every other scroll is a wheel. Windows and
+//     Linux touchpads have no signature this file can trust (a high-resolution wheel sends
+//     the same sub-notch pixels, and so did this repo's own synthetic test wheel), so their
+//     owners pick Slides in Zoom Settings. Extending Auto there is PUNCHLIST TRACKPAD-WALK.
+//   - macOS: a delta on both axes at once is a two-finger scroll.
+//   - macOS: `wheelDeltaY` in whole notches (a multiple of 120) is a wheel, unless it is
+//     exactly -3 x deltaY on a whole-pixel delta, which is how a precise scroll reports.
+//   - macOS: with no `wheelDeltaY` to read at all, a scroll stays a wheel.
 //   - macOS: a trackpad scrolls in whole pixels; a notched wheel does not (4.000244...),
 //     except on a whole half-line (a multiple of 20), which alone is left a wheel.
-//   - Elsewhere: a pixel delta that is not whole notches is a precision touchpad.
 //   - Inside one burst (events under WHEEL_BURST_MS apart) the first verdict holds, so a
 //     scroll never flips between sliding and zooming halfway through.
 
@@ -66,6 +69,12 @@ function normalizeScrollMode(mode) {
 function isMacLikePlatform(platform) {
   return /mac|iphone|ipad|ipod/i.test(String(platform == null ? '' : platform));
 }
+// The same, read off a navigator (the newer userAgentData first). One reader, so the
+// wheel handler and the Zoom Settings hint cannot disagree about the machine.
+function isMacLikeNavigator(nav) {
+  const n = nav || {};
+  return isMacLikePlatform((n.userAgentData && n.userAgentData.platform) || n.platform);
+}
 
 // The event's deltas in pixels, whatever unit the device reported.
 function wheelPixelDeltas(ev) {
@@ -88,15 +97,15 @@ function wheelIsNotched(ev) {
 function wheelDeviceOf(ev, isMac) {
   const dx = Number(ev.deltaX) || 0, dy = Number(ev.deltaY) || 0;
   if (ev.deltaMode === 1 || ev.deltaMode === 2) return 'mouse';
+  if (!isMac) return 'mouse';                                    // no signature to trust off macOS
   if (dx !== 0 && dy !== 0) return 'trackpad';
   if (wheelIsNotched(ev)) return 'mouse';
   const wd = ev.wheelDeltaY;
   if (typeof wd !== 'number' || !isFinite(wd)) return 'mouse';   // nothing to read it by: today's behavior
-  // macOS: a wheel's lines arrive as 40 px each in tenths of a line, so its deltas are
-  // fractional (4.000244...) except on whole half-lines, the multiples of 20. Those could
-  // be either device, so alone they stay a wheel; inside a burst the caller's verdict holds.
-  if (isMac) return Number.isInteger(dy) && dy % 20 !== 0 ? 'trackpad' : 'mouse';
-  return 'trackpad';                                              // pixel deltas short of a notch
+  // A wheel's lines arrive as 40 px each in tenths of a line, so its deltas are fractional
+  // (4.000244...) except on whole half-lines, the multiples of 20. Those could be either
+  // device, so alone they stay a wheel; inside a burst the caller's verdict holds.
+  return Number.isInteger(dy) && dy % 20 !== 0 ? 'trackpad' : 'mouse';
 }
 
 // What one wheel event means.
@@ -186,7 +195,7 @@ function clampPanToSheet(pan, sheetW, sheetH, viewW, viewH, from) {
 const SHEET_NAV_MODEL_API = {
   SCROLL_MODES, SCROLL_MODE_DEFAULT, WHEEL_BURST_MS, WHEEL_LINE_PX, WHEEL_PAGE_PX, PINCH_ZOOM_GAIN,
   EDGE_PAN_ZONE_PX, EDGE_PAN_MAX_PX_PER_S, EDGE_PAN_DWELL_MS, PAN_KEEP_VISIBLE_PX,
-  normalizeScrollMode, isMacLikePlatform, wheelPixelDeltas, wheelIsNotched, wheelDeviceOf, classifyWheel,
+  normalizeScrollMode, isMacLikePlatform, isMacLikeNavigator, wheelPixelDeltas, wheelIsNotched, wheelDeviceOf, classifyWheel,
   edgePanVelocity, edgePanStep, clampPanToSheet,
 };
 if (typeof window !== 'undefined') window.SheetNavModel = SHEET_NAV_MODEL_API;

@@ -118,10 +118,14 @@ reopened the line type picker whenever the project had more than one type.
 1. **A wheel event is read by intent.** The new pure module sheet-nav-model.js `classifyWheel`
    answers `zoom` (a mouse wheel: the same step and direction as before, to the pixel), `pinch`
    (zoom the way the fingers move, about the pointer) or `pan` (slide the sheet). Which device
-   it was is a heuristic, since no browser says: line or page units and whole `wheelDeltaY`
-   notches are a wheel; a delta on both axes, or macOS's precise-scroll signature, is a
-   trackpad; one burst keeps its first verdict. It is conservative on purpose: with nothing to
-   read the device by, a scroll stays a zoom. Safari's gesture events are handled (it sends no
+   it was is a heuristic, since no browser says, and Auto only makes the call ON macOS: there
+   line or page units and whole `wheelDeltaY` notches are a wheel; a delta on both axes, or
+   the precise-scroll signature, is a trackpad; one burst keeps its first verdict. Off macOS
+   Auto always zooms (a sideways-only scroll still slides): a Windows touchpad, a
+   high-resolution wheel and this repo's own synthetic test wheel (zoom-edges.spec.js,
+   `deltaY: 200`) send the same sub-notch pixels, and a first cut that read those as a touchpad
+   slid the sheet under that spec. A Windows touchpad's owner picks Slides. It is conservative
+   on purpose: with nothing to read the device by, a scroll stays a zoom. Safari's gesture events are handled (it sends no
    Ctrl-wheel, and unhandled it zoomed the whole page). `deltaMode` is now read before the
    deltas, which makes Firefox report a wheel in lines rather than its pixel estimate.
 2. **Zoom Settings** gained the device's override, Scrolling over the sheet: Auto / Zooms /
@@ -149,13 +153,16 @@ reopened the line type picker whenever the project had more than one type.
 **Not changed.** The mouse wheel's direction and step, the touch pinch and one-finger pan, the
 drag pan in Move (still free: the new pan limit only holds a scroll and the edge slide).
 
-**Tests.** sheet-nav-model.test.js (12), status-hint-model.test.js (the Move hints),
-trackpad-nav.spec.js (18). The suite's synthetic wheel events (`deltaY ±120`) classify as a
-mouse wheel on both platforms, so the zoom specs did not move.
+**Tests.** sheet-nav-model.test.js (13), status-hint-model.test.js (the Move hints),
+trackpad-nav.spec.js (19; its page is told it is a Mac, since the suite's browser reports
+Windows, and one group runs as Windows). The suite's synthetic wheel events classify as a
+mouse wheel on both platforms, so the zoom specs did not move; drop-peek.spec.js re-reads its
+joint after its wheel.
 
 **Not yet verified on hardware.** Every wheel, pinch and gesture test here replays synthetic
 events in Chromium. The device rule has not met a real trackpad, a notched mouse, a
-smooth-scrolling mouse, Firefox or Safari: PUNCHLIST `TRACKPAD-WALK`.
+smooth-scrolling mouse, Firefox or Safari, and Auto does nothing for a Windows touchpad
+until someone records what one sends: PUNCHLIST `TRACKPAD-WALK`.
 
 ---
 

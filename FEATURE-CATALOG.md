@@ -352,6 +352,12 @@ the screen mid-line was to zoom out from the far side of it, and a pinch zoomed 
 *Useful because:* Two fingers slide the sheet, a pinch zooms where the pointer is, and a line held
 at the edge brings more of the sheet into view on its own. A mouse wheel zooms as it always did.
 
+**One key for scroll: zoom or slide (Z)**
+*Problem:* Two fingers that slide the sheet are right for following a run, but a pinch is a slow
+way to cross from the whole sheet to one fitting.
+*Useful because:* Z flips two fingers between zooming at the pointer and sliding the sheet, the
+footer icon shows which, and it is the same setting as the Zoom Settings dialog.
+
 **Move keeps the line in progress (M, then L / P / U)**
 *Problem:* Pressing M to slide the sheet threw away the run being drawn, and L reopened the line
 type picker every time.

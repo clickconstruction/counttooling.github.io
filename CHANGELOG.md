@@ -13,6 +13,35 @@ expired recovery UX" work occupies that slot).
 
 ---
 
+## feat(nav): Z flips a scroll between zooming and sliding the sheet (SCROLL-KEY, 2026-12-08)
+
+The estimator behind TRACKPAD-NAV, a week in: sliding with two fingers is right for carrying
+a line across the sheet, but two fingers also zoomed a long way faster than a pinch does, and
+the estimator wants that back on demand. "Please add a hot key to toggle between using two fingers to
+zoom and to move."
+
+- **Z** (a free letter; Ctrl / Cmd+Z stays undo) and a button in the footer beside Fit,
+  `#scrollModeBtn`, flip what a scroll over the sheet does. It is the Zoom Settings choice,
+  not a second setting: both write `zoomSettings.scrollMode` through one new writer,
+  `App.saveZoomPrefs(patch)`, which merges, so the dialog's Done can no longer drop a field
+  the key wrote, or the reverse.
+- **Which modes.** sheet-nav-model.js `toggledScrollMode`: from sliding, to Zooms; from
+  zooming, back to the mode the device last slid in (`zoomSettings.slideMode`), else Auto on a
+  Mac, where a mouse wheel then zooms in both positions, and Slides elsewhere. Off macOS Auto
+  already zooms, so the first press is the one that slides, a mouse wheel included.
+- **Showing it.** The button's icon is the state: a magnifier while a scroll zooms, four
+  arrows while it slides. No lit toggle, because either position is somebody's everyday. Each
+  flip toasts what a scroll does now and that Z switches back, since a stray Z is one missed
+  Ctrl away from an undo.
+- **Edges.** Inert while the Zoom Settings dialog is open (its own choice is the control and
+  its Done would overwrite a flip). Hidden on a phone. A pinch zooms in every position.
+
+Tests: sheet-nav-model.test.js (two more, 15), trackpad-nav.spec.js (five more). Like the rest
+of TRACKPAD-NAV, the scroll events are synthetic; the hardware walk is still PUNCHLIST
+`TRACKPAD-WALK`.
+
+---
+
 ## ci: the runner image is pinned to ubuntu-24.04 (2026-12-02)
 
 Main's CI had been red since 2026-11-26 (#339's merge): all four e2e shards

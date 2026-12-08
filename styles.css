@@ -306,6 +306,7 @@
       .zoom-bar button { width: 44px; height: 44px; }
       .zoom-bar #zoomOut { display: none; }
       .zoom-bar #zoomIn { display: none; }
+      .zoom-bar #scrollModeBtn { display: none; }   /* a phone has no scroll to switch */
       .canvas-layers-mobile-only { display: flex !important; }
       #canvasSwitcher .canvas-pills, #canvasSwitcher #addCanvasBtn { display: none !important; }
       #canvasSwitcher { border-left: none; }
@@ -560,6 +561,8 @@
     .zoom-bar { display: flex; align-items: center; gap: 8px; padding: 8px; flex: 1; justify-content: flex-end; }
     .zoom-bar button { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); border-radius: 4px; cursor: pointer; font-size: 1rem; }
     .zoom-bar button:disabled { opacity: 0.5; cursor: default; }
+    /* SCROLL-KEY: one button, two icons; data-mode picks the one that is true right now. */
+    .scroll-mode-btn[data-mode="zoom"] .scroll-mode-slide, .scroll-mode-btn[data-mode="slide"] .scroll-mode-zoom { display: none; }
     .zoom-bar .zoom-pct { font-family: 'DM Mono', monospace; min-width: 48px; text-align: center; font-size: 0.85rem; cursor: pointer; }
     .page-nav { display: flex; align-items: center; gap: 8px; padding: 8px; }
     .page-nav-inner { display: flex; align-items: center; gap: 8px; }

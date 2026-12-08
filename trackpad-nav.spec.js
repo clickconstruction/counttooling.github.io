@@ -254,6 +254,129 @@ test.describe('TRACKPAD-NAV: off macOS, Auto never guesses a trackpad', () => {
   });
 });
 
+/** What the footer's scroll button says, and what is stored. */
+const scrollState = (page) => page.evaluate(() => {
+  const b = document.getElementById('scrollModeBtn');
+  const shown = (sel) => getComputedStyle(b.querySelector(sel)).display !== 'none';
+  return {
+    mode: window.App.getScrollMode(), icon: b.dataset.mode, pressed: b.getAttribute('aria-pressed'), title: b.title,
+    zoomIcon: shown('.scroll-mode-zoom'), slideIcon: shown('.scroll-mode-slide'),
+    stored: (JSON.parse(localStorage.getItem('zoomSettings') || '{}') || {}).scrollMode || null,
+  };
+});
+
+test.describe('SCROLL-KEY: Z flips a scroll between zooming and sliding the sheet', () => {
+  /** @type {ReturnType<typeof collectConsoleErrors>} */
+  let errors;
+  test.beforeEach(async ({ page }) => { errors = collectConsoleErrors(page); await boot(page); });
+  test.afterEach(() => { errors.assertNoErrors(); });
+
+  test('on a Mac: Z makes two fingers zoom, Z again slides; the button, the toast and the store agree', async ({ page }) => {
+    await page.evaluate(() => { window.state.zoom = 2; window.state.pan = { x: -300, y: -200 }; window.App.renderPdf(); });
+    const at = { x: 400, y: 300 };
+    expect(await scrollState(page)).toEqual({ mode: 'auto', icon: 'slide', pressed: 'false', title: 'Scrolling slides the sheet · Z switches', zoomIcon: false, slideIcon: true, stored: null });
+
+    await press(page, 'z');
+    expect(await scrollState(page)).toEqual({ mode: 'zoom', icon: 'zoom', pressed: 'true', title: 'Scrolling zooms · Z switches', zoomIcon: true, slideIcon: false, stored: 'zoom' });
+    await expect(page.locator('#airboardToastText')).toHaveText('Scrolling zooms · Z switches back');
+    let a = await view(page);
+    await wheel(page, at, TWO_FINGERS(12, 3), 5);
+    let b = await view(page);
+    expect(b.zoom).toBeGreaterThan(a.zoom);   // two fingers zoom, the fast way in
+    expect((at.x - b.x) / b.zoom).toBeCloseTo((at.x - a.x) / a.zoom, 3);   // about the pointer
+    // A pinch still zooms, the same way as ever.
+    await wheel(page, at, PINCH(3), 5);
+    expect((await view(page)).zoom).toBeLessThan(b.zoom);
+
+    await press(page, 'z');
+    expect(await scrollState(page)).toMatchObject({ mode: 'auto', icon: 'slide', pressed: 'false', stored: 'auto' });
+    await expect(page.locator('#airboardToastText')).toHaveText('Scrolling slides the sheet · Z switches back');
+    a = await view(page);
+    await wheel(page, at, TWO_FINGERS(12, 3), 5);
+    b = await view(page);
+    expect(b.zoom).toBe(a.zoom);
+    expect(b.y).toBeCloseTo(a.y - 60, 6);
+    // In Auto on a Mac the mouse wheel zoomed all along; it still does.
+    await page.waitForTimeout(250);   // past the two-finger burst
+    await wheel(page, at, { deltaY: 4.000244140625, wheelDeltaY: -12 }, 3);
+    expect((await view(page)).zoom).toBeGreaterThan(b.zoom);
+  });
+
+  test('the footer button is the same switch, and Ctrl+Z is still undo', async ({ page }) => {
+    await page.locator('#scrollModeBtn').click();
+    expect(await scrollState(page)).toMatchObject({ mode: 'zoom', icon: 'zoom' });
+    await page.locator('#scrollModeBtn').click();
+    expect(await scrollState(page)).toMatchObject({ mode: 'auto', icon: 'slide' });
+    // Ctrl / Cmd + Z never reaches the switch.
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Meta+z');
+    expect(await scrollState(page)).toMatchObject({ mode: 'auto', icon: 'slide' });
+    // Typing a z into a field is typing.
+    await page.locator('#counterSearchInput').click();
+    await page.keyboard.type('z');
+    expect(await scrollState(page)).toMatchObject({ mode: 'auto', icon: 'slide' });
+  });
+
+  test('Zoom Settings and the key are one setting; Slides chosen outright is where Z returns', async ({ page }) => {
+    await press(page, 'z');
+    await page.evaluate(() => window.App.showZoomModal());
+    await expect(page.locator('input[name="zoomScrollMode"][value="zoom"]')).toBeChecked();
+    // Under the dialog its own choice is the control: Z does nothing.
+    await press(page, 'z');
+    expect(await scrollState(page)).toMatchObject({ mode: 'zoom' });
+    await page.locator('#zoomModal .radio-seg label:has(input[value="pan"])').click();
+    await page.locator('#zoomModalClose').click();
+    expect(await scrollState(page)).toMatchObject({ mode: 'pan', icon: 'slide', stored: 'pan' });
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('zoomSettings')))).toEqual({ wheelZoomSpeed: 1, scrollMode: 'pan', edgePan: true, slideMode: 'pan' });
+    await press(page, 'z');
+    expect(await scrollState(page)).toMatchObject({ mode: 'zoom', icon: 'zoom' });
+    await press(page, 'z');
+    expect(await scrollState(page)).toMatchObject({ mode: 'pan', icon: 'slide' });   // Slides, not Auto
+    // The dialog's other fields survive the key.
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('zoomSettings')))).toEqual({ wheelZoomSpeed: 1, scrollMode: 'pan', edgePan: true, slideMode: 'pan' });
+  });
+
+  test('the choice survives a reload, and the shortcut list carries the key', async ({ page }) => {
+    await press(page, 'z');
+    await page.reload();
+    await page.waitForFunction(() => !!window.App && window.App.bootSettled === true);
+    expect(await scrollState(page)).toMatchObject({ mode: 'zoom', icon: 'zoom', pressed: 'true' });
+    await page.evaluate(() => document.getElementById('statusBarMacros').click());
+    await page.waitForSelector('#macrosModal.visible');
+    const row = await page.evaluate(() => Array.from(document.querySelectorAll('#macrosModal .macros-table tr')).map((tr) => tr.textContent.replace(/\s+/g, ' ').trim()).find((t) => /^Z\s*Scrolling/.test(t)));
+    expect(row).toMatch(/^Z\s*Scrolling: zoom or slide the sheet/);
+    expect(await page.evaluate(() => { const k = document.querySelector('#macrosKeyboardBoard .kb-key[data-key="Z"]'); return !!k && k.className.includes('is-mapped'); })).toBe(true);
+  });
+});
+
+test.describe('SCROLL-KEY: off macOS the first Z is the one that slides', () => {
+  /** @type {ReturnType<typeof collectConsoleErrors>} */
+  let errors;
+  test.beforeEach(async ({ page }) => { errors = collectConsoleErrors(page); await boot(page, { mac: false }); });
+  test.afterEach(() => { errors.assertNoErrors(); });
+
+  test('Auto shows the magnifier; Z slides (a mouse wheel too); Z again zooms', async ({ page }) => {
+    await page.evaluate(() => { window.state.zoom = 2; window.state.pan = { x: -300, y: -200 }; window.App.renderPdf(); });
+    const at = { x: 400, y: 300 };
+    expect(await scrollState(page)).toMatchObject({ mode: 'auto', icon: 'zoom', pressed: 'true', title: 'Scrolling zooms · Z switches' });
+    await press(page, 'z');
+    expect(await scrollState(page)).toMatchObject({ mode: 'pan', icon: 'slide', pressed: 'false', stored: 'pan' });
+    await expect(page.locator('#airboardToastText')).toHaveText('Scrolling slides the sheet · Z switches back');
+    let a = await view(page);
+    await wheel(page, at, TWO_FINGERS(12, 3), 5);
+    let b = await view(page);
+    expect(b.zoom).toBe(a.zoom);
+    expect(b.y).toBeCloseTo(a.y - 60, 6);
+    await wheel(page, at, { deltaY: 100, wheelDeltaY: -120 });   // a notched wheel slides too: the toast said so
+    expect((await view(page)).y).toBeCloseTo(b.y - 100, 6);
+    await press(page, 'z');
+    expect(await scrollState(page)).toMatchObject({ mode: 'zoom', icon: 'zoom', pressed: 'true' });
+    a = await view(page);
+    await wheel(page, at, TWO_FINGERS(12, 3), 5);
+    expect((await view(page)).zoom).toBeGreaterThan(a.zoom);
+  });
+});
+
 test.describe('TRACKPAD-NAV: L picks the last line type, M keeps the line in progress', () => {
   /** @type {ReturnType<typeof collectConsoleErrors>} */
   let errors;

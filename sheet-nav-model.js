@@ -76,6 +76,23 @@ function isMacLikeNavigator(nav) {
   return isMacLikePlatform((n.userAgentData && n.userAgentData.platform) || n.platform);
 }
 
+// Does a plain scroll ZOOM in this mode on this machine? 'zoom' always; 'auto' wherever Auto
+// cannot read a trackpad (off macOS), since every scroll is a wheel there. The footer button
+// and the Z key (SCROLL-KEY, 2026-12-08) show and flip exactly this.
+function scrollModeZooms(mode, isMac) {
+  const m = normalizeScrollMode(mode);
+  return m === 'zoom' || (m === 'auto' && !isMac);
+}
+// The mode the Z key flips to. From zooming it goes back to the mode this device last slid
+// in (`slideMode`: an estimator who chose Slides outright gets Slides back, not Auto), else to
+// the sliding mode that fits the machine: Auto on a Mac, where a mouse wheel then still
+// zooms, Slides elsewhere. From sliding it goes to 'zoom'.
+function toggledScrollMode(mode, isMac, slideMode) {
+  if (!scrollModeZooms(mode, isMac)) return 'zoom';
+  const back = normalizeScrollMode(slideMode);
+  return scrollModeZooms(back, isMac) ? (isMac ? 'auto' : 'pan') : back;
+}
+
 // The event's deltas in pixels, whatever unit the device reported.
 function wheelPixelDeltas(ev) {
   const unit = ev.deltaMode === 1 ? WHEEL_LINE_PX : ev.deltaMode === 2 ? WHEEL_PAGE_PX : 1;
@@ -195,7 +212,7 @@ function clampPanToSheet(pan, sheetW, sheetH, viewW, viewH, from) {
 const SHEET_NAV_MODEL_API = {
   SCROLL_MODES, SCROLL_MODE_DEFAULT, WHEEL_BURST_MS, WHEEL_LINE_PX, WHEEL_PAGE_PX, PINCH_ZOOM_GAIN,
   EDGE_PAN_ZONE_PX, EDGE_PAN_MAX_PX_PER_S, EDGE_PAN_DWELL_MS, PAN_KEEP_VISIBLE_PX,
-  normalizeScrollMode, isMacLikePlatform, isMacLikeNavigator, wheelPixelDeltas, wheelIsNotched, wheelDeviceOf, classifyWheel,
+  normalizeScrollMode, scrollModeZooms, toggledScrollMode, isMacLikePlatform, isMacLikeNavigator, wheelPixelDeltas, wheelIsNotched, wheelDeviceOf, classifyWheel,
   edgePanVelocity, edgePanStep, clampPanToSheet,
 };
 if (typeof window !== 'undefined') window.SheetNavModel = SHEET_NAV_MODEL_API;

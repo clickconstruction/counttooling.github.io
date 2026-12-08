@@ -117,6 +117,43 @@ test('one burst keeps its first verdict; a pause, or a wheel in lines, reads the
   assert.strictEqual(classify(pinch(2)).burst, null);
 });
 
+test('SCROLL-KEY: scrollModeZooms says what a plain scroll does on this machine', () => {
+  assert.strictEqual(m.scrollModeZooms('zoom', true), true);
+  assert.strictEqual(m.scrollModeZooms('zoom', false), true);
+  assert.strictEqual(m.scrollModeZooms('pan', true), false);
+  assert.strictEqual(m.scrollModeZooms('pan', false), false);
+  assert.strictEqual(m.scrollModeZooms('auto', true), false);    // a Mac's Auto slides under two fingers
+  assert.strictEqual(m.scrollModeZooms('auto', false), true);    // elsewhere Auto is a zoom
+  assert.strictEqual(m.scrollModeZooms('nonsense', true), false);   // reads as Auto
+  assert.strictEqual(m.scrollModeZooms(undefined, false), true);
+});
+
+test('SCROLL-KEY: toggledScrollMode flips zoom and slide, and goes back where the device slid', () => {
+  // A Mac: Auto <-> Zooms, so a mouse wheel keeps zooming in both.
+  assert.strictEqual(m.toggledScrollMode('auto', true, null), 'zoom');
+  assert.strictEqual(m.toggledScrollMode('zoom', true, null), 'auto');
+  assert.strictEqual(m.toggledScrollMode('zoom', true, 'auto'), 'auto');
+  // An estimator who chose Slides outright gets Slides back, not Auto.
+  assert.strictEqual(m.toggledScrollMode('pan', true, null), 'zoom');
+  assert.strictEqual(m.toggledScrollMode('zoom', true, 'pan'), 'pan');
+  // Off a Mac Auto already zooms, so the first press is the one that slides.
+  assert.strictEqual(m.toggledScrollMode('auto', false, null), 'pan');
+  assert.strictEqual(m.toggledScrollMode('pan', false, null), 'zoom');
+  assert.strictEqual(m.toggledScrollMode('zoom', false, null), 'pan');
+  assert.strictEqual(m.toggledScrollMode('zoom', false, 'pan'), 'pan');
+  // A remembered mode that would not slide here (Auto, carried to Windows; junk) is not used.
+  assert.strictEqual(m.toggledScrollMode('zoom', false, 'auto'), 'pan');
+  assert.strictEqual(m.toggledScrollMode('zoom', true, 'zoom'), 'auto');
+  assert.strictEqual(m.toggledScrollMode('zoom', true, 'sideways'), 'auto');
+  // Two presses always come home.
+  for (const isMac of [true, false]) for (const mode of m.SCROLL_MODES) {
+    const once = m.toggledScrollMode(mode, isMac, null);
+    assert.notStrictEqual(m.scrollModeZooms(once, isMac), m.scrollModeZooms(mode, isMac), mode + ' ' + isMac);
+    const twice = m.toggledScrollMode(once, isMac, m.scrollModeZooms(mode, isMac) ? null : mode);
+    assert.strictEqual(m.scrollModeZooms(twice, isMac), m.scrollModeZooms(mode, isMac), mode + ' ' + isMac);
+  }
+});
+
 test('isMacLikeNavigator prefers userAgentData and falls back to platform', () => {
   assert.strictEqual(m.isMacLikeNavigator({ userAgentData: { platform: 'macOS' }, platform: 'Win32' }), true);
   assert.strictEqual(m.isMacLikeNavigator({ userAgentData: { platform: 'Windows' }, platform: 'MacIntel' }), false);

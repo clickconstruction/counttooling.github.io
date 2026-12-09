@@ -57,7 +57,8 @@ A laptop's trackpad works the plan on its own.
 - **Press `Z` to make two fingers zoom.** A pinch is slow for a long jump, so `Z` flips
   two fingers from sliding the sheet to zooming where the pointer is, and `Z` again flips
   them back. The button beside Fit in the footer shows which: a magnifier while scrolling
-  zooms, four arrows while it slides. Clicking it does the same.
+  zooms, four arrows while it slides, and it lights up while `Z` is switched on. Clicking it
+  does the same.
 - **Hold a line at the edge.** While a line is in progress, rest the pointer at the edge
   of the plan and the sheet slides to show what is past it. The same dialog switches this
   off.

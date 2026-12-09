@@ -17,7 +17,7 @@ Implementation history (the sync-hardening work + the modularization arc) lives 
 
 ## Large-file map (decomposition status)
 
-Current first-party line counts (`wc -l`, 2026-12-08 — the **numbers and this
+Current first-party line counts (`wc -l`, 2026-12-09 — the **numbers and this
 date are GENERATED** by `npm run build:filemap`
 ([scripts/build-filemap.js](scripts/build-filemap.js)); `npm run check` fails
 when they drift, so don't edit counts by hand. Which files are listed and every
@@ -28,12 +28,12 @@ off — and where it doesn't.
 
 | File | Lines | Status / verdict |
 |------|------:|------------------|
-| [app.js](app.js) | 7,596 | **The remaining monolith** — down from 16.2k (9.9k after save-engine Stage 6, 8.1k after the Tier-2 splits, then −987 from the canvas-draw extraction). The only file worth actively shrinking; the region table below says what's left and in what order. |
+| [app.js](app.js) | 7,601 | **The remaining monolith** — down from 16.2k (9.9k after save-engine Stage 6, 8.1k after the Tier-2 splits, then −987 from the canvas-draw extraction). The only file worth actively shrinking; the region table below says what's left and in what order. |
 | [save-engine.js](save-engine.js) | 3,263 | Done — the extracted save/sync seam module (Stages 1–7), 91 node tests. R21 (2026-09-26) folded its repeated blocks inside the file; do not split it. Large but modular and fully node-testable; no further action. |
 | [pdf-tile-cache.js](pdf-tile-cache.js) | 949 | Done (stage 1, 2026-07-30) — the PDF raster-cache substrate extracted from app.js's "PDF render bitmap cache" section (`createPdfTileCache(ctx)`, the save-engine seam recipe): page-bitmap LRU, downsample pyramid, persisted zoom rungs, idle prefetch, full-document warm-up. Pinned by nine Playwright specs (page-switch-cache, pyramid, pyramid-persist, rung-prefetch, doc-warmup, zoom-ladder, commit-tile, crop-tile, tile-grid). Stage 2 (later): the Sharp crop tile / tile grid section. |
 | [canvas-draw.js](canvas-draw.js) | 1,417 | Done — the unified annotation draw core (`createCanvasDraw(deps)` + `drawAnnotationsCore`), node-tested, guarded by [render-pixels.spec.js](render-pixels.spec.js). Both draw paths are thin env-builders over it. |
-| [app/index.html](app/index.html) | 3,905 | The shell: HTML structure + every modal, no inline JS. Flat markup with no build step to split it; grows roughly linearly with modal count. Leave. |
-| [styles.css](styles.css) | 2,884 | All CSS, token-organized. Leave. |
+| [app/index.html](app/index.html) | 3,906 | The shell: HTML structure + every modal, no inline JS. Flat markup with no build step to split it; grows roughly linearly with modal count. Leave. |
+| [styles.css](styles.css) | 2,886 | All CSS, token-organized. Leave. |
 | [features/load-project.js](features/load-project.js) | 751 | Largest feature file (Load Project modal + filters), split 2026-07-30: the copy/fork domain moved to [features/copy-project.js](features/copy-project.js) at the file's documented domain boundary, and the row renderer was decomposed along its action boundaries (size / row HTML / actions / admin access / load click). Healthy — leave. |
 | [annotation-model.js](annotation-model.js) | 1,225 | Done — extracted canvas/annotation data model + node tests. |
 | [undo-stack.js](undo-stack.js) | 218 | Done (2026-07-30) — `createUndoStack(ctx)` split out of annotation-model.js: the model is pure-ish data transformation, the stack is a command-history controller with UI side-effect hooks in its ctx. Covered by the undo tests in [annotation-model.test.js](annotation-model.test.js) (interleaved with model tests, dual-require). |
@@ -366,7 +366,7 @@ modules. Candidates in priority order:
 | [scripts/lib/markers.js](scripts/lib/markers.js) + [markers.test.js](markers.test.js) | Shared seam for the committed-artifact generators: `spliceMarkedRegion` (BEGIN/END generated-region splice used by build-toc / build-macros) and `findConflictMarkerLine`/`assertNoConflictMarkers` — the "resolve merge conflicts before stamping" guard build-toc / build-filemap / build-macros / build-sw all run before touching a committed file (why: see the build-sw bullet under PWA/offline). [markers.test.js](markers.test.js) pins both with `node:test`; `npm run test:unit` |
 | [hotkeys.spec.js](hotkeys.spec.js) | Playwright regression for hotkeys-as-data — the executable half of the contract (`build:macros --check` gates the rendered half): every non-bespoke `HOTKEYS` entry resolves to a registered runner (`App.__hotkeyRunnerNames`) or a real element, both directions; behavior smoke through the real keydown path (d arms Measure on a scaled page, m resets, j toggles snap); viewer gating riding the table (h no-ops for viewers, d still works); and every runnable key lit on the Keyboard Map end-to-end. `npx playwright test hotkeys.spec.js` |
 | [tool-resets.spec.js](tool-resets.spec.js) | Playwright regression for MAP-RESETS (R09: D05, D17, D21, D26): V, one room corner, then M leaves no corner and no room band in Move; Esc drops a half-drawn schedule box with the tool; a zone corner does not survive the Note button, nor a highlight corner Quick Line; a note, a zone and a ghost dragged off the canvas are committed and marked dirty, and a ghost comes back in only while the button is held. The bands are read off `#annCanvas` pixels against the sheet's own baseline. `npx playwright test tool-resets.spec.js` |
-| [trackpad-nav.spec.js](trackpad-nav.spec.js) | Playwright regression for TRACKPAD-NAV (2026-11-30), three groups. **By intent**: a mouse wheel zooms at the pointer exactly as before; a two-finger scroll (both axes, straight down, sideways only) slides the sheet and leaves the zoom alone; the first slide in Auto toasts once; a spread pinch zooms IN and a close pinch back out, about the pointer; a huge scroll cannot lose the sheet; a line in progress follows the resting pointer while the sheet slides; Zoom Settings saves `{ wheelZoomSpeed, scrollMode, edgePan }` and both overrides take effect. **L and M**: L opens the picker with no type selected, arms the selected type with no dialog, and opens the picker when pressed again; M parks a Line start (the status hint, a drag pans, M twice keeps it) and L lands the line from the first point; Esc drops it, another line type never inherits it, the Move button parks too and the type's own row picks it up; M keeps a polyline (P resumes, Enter finishes from Move) and a duct trace (U resumes, Esc unwinds from Move); M still clears a room corner. **The edge slide**: a line held at the bottom edge brings the sheet below in and stops when the pointer leaves the band; a pointer passing through moves nothing; nor does Move, an armed tool with no first point, the switch off, or Fit; the slide stops at the sheet's border. **SCROLL-KEY** (2026-12-08): on a Mac Z makes two fingers zoom about the pointer and Z again slides, with the footer button's icon, title, `aria-pressed`, the toast and `zoomSettings` agreeing, a pinch and the mouse wheel unchanged; the button is the same switch, Ctrl / Cmd+Z stays undo and a z typed in a field is typing; Zoom Settings shows the key's choice, Z does nothing under that dialog, and Slides chosen outright is where Z returns; the choice survives a reload and the Macros row and Keyboard Map carry Z; off macOS Auto shows the magnifier and the first Z slides (a notched wheel too). |
+| [trackpad-nav.spec.js](trackpad-nav.spec.js) | Playwright regression for TRACKPAD-NAV (2026-11-30), three groups. **By intent**: a mouse wheel zooms at the pointer exactly as before; a two-finger scroll (both axes, straight down, sideways only) slides the sheet and leaves the zoom alone; the first slide in Auto toasts once; a spread pinch zooms IN and a close pinch back out, about the pointer; a huge scroll cannot lose the sheet; a line in progress follows the resting pointer while the sheet slides; Zoom Settings saves `{ wheelZoomSpeed, scrollMode, edgePan }` and both overrides take effect. **L and M**: L opens the picker with no type selected, arms the selected type with no dialog, and opens the picker when pressed again; M parks a Line start (the status hint, a drag pans, M twice keeps it) and L lands the line from the first point; Esc drops it, another line type never inherits it, the Move button parks too and the type's own row picks it up; M keeps a polyline (P resumes, Enter finishes from Move) and a duct trace (U resumes, Esc unwinds from Move); M still clears a room corner. **The edge slide**: a line held at the bottom edge brings the sheet below in and stops when the pointer leaves the band; a pointer passing through moves nothing; nor does Move, an armed tool with no first point, the switch off, or Fit; the slide stops at the sheet's border. **SCROLL-KEY** (2026-12-08): on a Mac Z makes two fingers zoom about the pointer and Z again slides, with the footer button's icon, title, lit state (`aria-pressed` and the accent fill), the toast and `zoomSettings` agreeing, a pinch and the mouse wheel unchanged; the button is the same switch, Ctrl / Cmd+Z stays undo and a z typed in a field is typing; Zoom Settings shows the key's choice, Z does nothing under that dialog, and Slides chosen outright is where Z returns; the choice survives a reload and the Macros row and Keyboard Map carry Z; off macOS Auto shows the magnifier and the first Z slides (a notched wheel too). |
 | [eslint.config.js](eslint.config.js) | ESLint v9 flat config for all `.js` (browser modules + Node tooling + `app.js`); `npm run lint`. Enumerates report.js's cross-file project globals as `readonly` so `no-undef`/`no-redeclare` stay on. The `app.js` group auto-derives the sibling modules' exports as `readonly` globals (via `require()`, including [idb.js](idb.js), [format.js](format.js), [icon-render.js](icon-render.js), and [line-metrics.js](line-metrics.js)) and runs the recommended set as warnings with `no-undef` re-raised to error. The constants-only pure-module group (`idb.js` + `format.js`) gets a constants-only global set, [icon-render.js](icon-render.js) gets its own icons-only group (`icons.js` globals), and [line-metrics.js](line-metrics.js) gets a geometry-only group (`geometry.js` globals) — in all cases not their own exports, which would trip `no-redeclare`. A `features/*.js` group lints the registry feature files (browser globals + `module` readonly, `sourceType: 'script'`, `no-undef` error, `no-unused-vars` off since they exist to publish onto `App`). Now that the JS lives in `app.js` (not an inline `<script>`), the whole app is linted |
 | [playwright.config.js](playwright.config.js) + [playwright-config.test.js](playwright-config.test.js) | The Playwright config for every `*.spec.js`, locally and in [ci.yml](.github/workflows/ci.yml)'s four `--shard=N/4` e2e runners (and regen-baselines.yml). Per tree (WORKTREE-SPECS, 2026-09-27): `testIgnore` is a RegExp anchored to the config's own directory's `.claude/`, so the primary checkout skips every sibling worktree and a worktree under `.claude/worktrees/` finds its own specs; the port is `PW_PORT`, else 3456, else in a worktree a stable hash of its path into 3500 to 3999, with no server reuse there (`BASE_URL` still wins for the URL). CI: one retry (CI-MAIN), two workers, 90 s budget. The Node test compiles the config as if it lived in a made-up primary checkout, a worktree and a path full of RegExp characters, and pins the ignore, the port, the reuse rule and the retry count |
 
@@ -675,59 +675,59 @@ live list with current `app.js` line numbers is generated by `npm run build:toc`
 - L1670 - Sharp crop tile (deep-zoom sharpening + window-first commits)
 - L1681 - PDF Rendering
 - L2508 - Deep-zoom overlay window
-- L2736 - Recent bids
-- L2763 - UI Render Functions
-- L3124 - Placing selection (setActiveCounterType / setActiveLineType)
-- L3256 - Inline rename & polyline edit mode
-- L3372 - Modal primitives (showModal / hideModal)
-- L3538 - Toasts & line color picker
-- L3607 - Airboard cloud sync
-- L3652 - Supabase RPC & presence heartbeat
-- L3692 - User activity / event telemetry
-- L3751 - Supabase auth & dev auth
-- L3942 - [sync] Checkout subscription & permission refresh
-- L3952 - Modals & Handlers
-- L4020 - PDF intake (upload, test PDF, hashing)
-- L4028 - Toolbar tool buttons
-- L4200 - Tool sidebar buttons & legend overlay
-- L4286 - Add Line Type modal
-- L4368 - Line color & sidebar handlers
-- L4439 - Polyline modal & drawing
-- L4496 - Zoom bar & page navigation
-- L4524 - Export canvas JSON
-- L4549 - PDF download helpers
-- L4558 - View-link URL helpers & show-highlights/notes
-- L4590 - Custom icon upload handler
-- L4600 - Macros & custom-icon tips openers
-- L4620 - Sidebar drawer toggles
-- L4651 - Mobile actions burger menu pointer & header logo
-- L4663 - User Activity pointer (format.js + features/user-activity.js)
-- L4675 - My Settings pointer (features/my-settings.js)
-- L4700 - Project Settings pointer (features/project-settings.js)
-- L4706 - Auth & settings entry buttons
-  - L4751 - Project Settings checkout & Save Status bell
-  - L4864 - [sync] Checkout expired recovery
-  - L4920 - [sync] Turn In
-  - L4985 - Share modal pointer & copy-project openers
-  - L5016 - Settings menu actions
-  - L5028 - Auth sign-in form
-  - L5053 - Save Project modal
-  - L5064 - Checkout expired recovery modal wiring
-  - L5167 - Last-session restore prompt
-- L5179 - Canvas Event Handlers
-- L5563 - Event Binding
-- L5573 - Aim loupe (mobile press-hold precise placement)
-- L5742 - Zoom transform preview & commit
-- L5822 - Canvas mouse, wheel & touch handlers
-- L6676 - Global dropdown dismissal & keyboard hotkeys
-- L6855 - [sync] Manual save to cloud
-- L6865 - [sync] Auto-save
-- L6872 - [sync] Local backup (IndexedDB takeoff state)
-- L6881 - [sync] Visibility & timers
-- L6898 - [sync] Checkout keep-alive
-- L6912 - App feature registry
-- L7315 - View-only mode
-- L7321 - Init / boot
+- L2741 - Recent bids
+- L2768 - UI Render Functions
+- L3129 - Placing selection (setActiveCounterType / setActiveLineType)
+- L3261 - Inline rename & polyline edit mode
+- L3377 - Modal primitives (showModal / hideModal)
+- L3543 - Toasts & line color picker
+- L3612 - Airboard cloud sync
+- L3657 - Supabase RPC & presence heartbeat
+- L3697 - User activity / event telemetry
+- L3756 - Supabase auth & dev auth
+- L3947 - [sync] Checkout subscription & permission refresh
+- L3957 - Modals & Handlers
+- L4025 - PDF intake (upload, test PDF, hashing)
+- L4033 - Toolbar tool buttons
+- L4205 - Tool sidebar buttons & legend overlay
+- L4291 - Add Line Type modal
+- L4373 - Line color & sidebar handlers
+- L4444 - Polyline modal & drawing
+- L4501 - Zoom bar & page navigation
+- L4529 - Export canvas JSON
+- L4554 - PDF download helpers
+- L4563 - View-link URL helpers & show-highlights/notes
+- L4595 - Custom icon upload handler
+- L4605 - Macros & custom-icon tips openers
+- L4625 - Sidebar drawer toggles
+- L4656 - Mobile actions burger menu pointer & header logo
+- L4668 - User Activity pointer (format.js + features/user-activity.js)
+- L4680 - My Settings pointer (features/my-settings.js)
+- L4705 - Project Settings pointer (features/project-settings.js)
+- L4711 - Auth & settings entry buttons
+  - L4756 - Project Settings checkout & Save Status bell
+  - L4869 - [sync] Checkout expired recovery
+  - L4925 - [sync] Turn In
+  - L4990 - Share modal pointer & copy-project openers
+  - L5021 - Settings menu actions
+  - L5033 - Auth sign-in form
+  - L5058 - Save Project modal
+  - L5069 - Checkout expired recovery modal wiring
+  - L5172 - Last-session restore prompt
+- L5184 - Canvas Event Handlers
+- L5568 - Event Binding
+- L5578 - Aim loupe (mobile press-hold precise placement)
+- L5747 - Zoom transform preview & commit
+- L5827 - Canvas mouse, wheel & touch handlers
+- L6681 - Global dropdown dismissal & keyboard hotkeys
+- L6860 - [sync] Manual save to cloud
+- L6870 - [sync] Auto-save
+- L6877 - [sync] Local backup (IndexedDB takeoff state)
+- L6886 - [sync] Visibility & timers
+- L6903 - [sync] Checkout keep-alive
+- L6917 - App feature registry
+- L7320 - View-only mode
+- L7326 - Init / boot
 
 <!-- END SECTION TOC -->
 
@@ -1479,10 +1479,12 @@ Everything below is built on top of the [RECONSTITUTE.md](RECONSTITUTE.md) core.
   It is not a new setting: it writes Zoom Settings' `scrollMode` through the one writer
   `App.saveZoomPrefs`, and [sheet-nav-model.js](sheet-nav-model.js) `toggledScrollMode` picks
   the mode (Auto and Zooms on a Mac, so a mouse wheel zooms in both; Slides and Zooms
-  elsewhere; `slideMode` remembers an outright Slides). The button's ICON is the state, a
-  magnifier while a scroll zooms and four arrows while it slides, so no control sits lit all
-  day for the mouse majority; each flip toasts with the way back, because Z is one stray key
-  from Ctrl+Z. Inert under the Zoom Settings dialog, hidden on a phone. A pinch always zooms.
+  elsewhere; `slideMode` remembers an outright Slides). The button's ICON says what a scroll
+  does, a magnifier while it zooms and four arrows while it slides, and the button is LIT
+  (`aria-pressed`, the layers peek's accent fill) while Z has switched the scroll away from
+  the machine's default: zooming on a Mac, sliding elsewhere. Z lights it, Z again puts it
+  out, and nobody at their default has a control lit all day. Each flip toasts with the way
+  back, because Z is one stray key from Ctrl+Z. Inert under the Zoom Settings dialog, hidden on a phone. A pinch always zooms.
 - **Zoom Rail** — clicking the footer zoom % toggles a giant floating vertical
   slider on the right edge ([features/zoom-rail.js](features/zoom-rail.js)):
   log-scale track with labelled tick marks, a draggable accent-yellow %-readout

@@ -29,10 +29,12 @@ zoom and to move."
   zooming, back to the mode the device last slid in (`zoomSettings.slideMode`), else Auto on a
   Mac, where a mouse wheel then zooms in both positions, and Slides elsewhere. Off macOS Auto
   already zooms, so the first press is the one that slides, a mouse wheel included.
-- **Showing it.** The button's icon is the state: a magnifier while a scroll zooms, four
-  arrows while it slides. No lit toggle, because either position is somebody's everyday. Each
-  flip toasts what a scroll does now and that Z switches back, since a stray Z is one missed
-  Ctrl away from an undo.
+- **Showing it.** The button's icon says what a scroll does: a magnifier while it zooms, four
+  arrows while it slides. The button lights (`aria-pressed`, the accent fill the layers peek
+  wears) while Z has switched the scroll away from the machine's default, zooming on a Mac and
+  sliding elsewhere, so Z lights it and Z again puts it out, and it is never lit all day for
+  someone at their default. Each flip also toasts what a scroll does now and that Z switches
+  back, since a stray Z is one missed Ctrl away from an undo.
 - **Edges.** Inert while the Zoom Settings dialog is open (its own choice is the control and
   its Done would overwrite a flip). Hidden on a phone. A pinch zooms in every position.
 

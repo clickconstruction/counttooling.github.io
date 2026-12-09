@@ -588,9 +588,10 @@
             <button id="zoomIn">+</button>
             <button id="zoomFit" title="Fit">⊡</button>
             <!-- SCROLL-KEY (2026-12-08): what a scroll over the sheet does, and the Z key's button.
-                 The icon is the state (app.js syncScrollModeBtn sets data-mode): the magnifier
-                 while a scroll zooms, the four arrows while it slides the sheet. -->
-            <button type="button" id="scrollModeBtn" class="scroll-mode-btn" data-mode="zoom" aria-pressed="true" aria-label="Scrolling zooms or slides the sheet" title="Scrolling zooms · Z switches">
+                 The icon says what a scroll does (app.js syncScrollModeBtn sets data-mode): the
+                 magnifier while it zooms, the four arrows while it slides the sheet. It is lit
+                 (aria-pressed) while Z has switched it from this machine's default. -->
+            <button type="button" id="scrollModeBtn" class="scroll-mode-btn" data-mode="zoom" aria-pressed="false" aria-label="Scrolling zooms or slides the sheet" title="Scrolling zooms · Z switches">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" class="scroll-mode-zoom"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 7.8v5.4M7.8 10.5h5.4"/></g></svg>
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" class="scroll-mode-slide"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></g></svg>
             </button>

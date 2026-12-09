@@ -2697,14 +2697,19 @@
     try { localStorage.setItem('zoomSettings', JSON.stringify(j)); } catch (_) {}
     reloadZoomPrefs();
   }
-  // The footer's scroll button (#scrollModeBtn): its icon IS the state, a magnifier while a
-  // scroll zooms and the four arrows while it slides the sheet, so nothing sits lit all day.
+  // The footer's scroll button (#scrollModeBtn). Its ICON says what a scroll does now, a
+  // magnifier while it zooms and the four arrows while it slides the sheet. It is LIT
+  // (aria-pressed, the accent fill the footer's layers peek wears) while Z has switched the
+  // scroll away from what this machine does unasked: zooming on a Mac, where two fingers
+  // slide by default, sliding elsewhere, where a scroll zooms. So Z lights it and Z again
+  // puts it out, and it does not sit lit all day for anyone at their default.
   function syncScrollModeBtn() {
     const btn = document.getElementById('scrollModeBtn');
     if (!btn) return;
     const zooms = scrollZooms();
+    const switched = zooms !== window.SheetNavModel.scrollModeZooms('auto', isMacLikeDevice());
     btn.dataset.mode = zooms ? 'zoom' : 'slide';
-    btn.setAttribute('aria-pressed', zooms ? 'true' : 'false');
+    btn.setAttribute('aria-pressed', switched ? 'true' : 'false');
     btn.title = (zooms ? 'Scrolling zooms' : 'Scrolling slides the sheet') + ' · Z switches';
   }
   // Z and the footer button: flip what a scroll over the sheet does. A wheel-and-trackpad

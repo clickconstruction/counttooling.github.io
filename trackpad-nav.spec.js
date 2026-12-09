@@ -260,6 +260,7 @@ const scrollState = (page) => page.evaluate(() => {
   const shown = (sel) => getComputedStyle(b.querySelector(sel)).display !== 'none';
   return {
     mode: window.App.getScrollMode(), icon: b.dataset.mode, pressed: b.getAttribute('aria-pressed'), title: b.title,
+    lit: getComputedStyle(b).backgroundColor === getComputedStyle(document.getElementById('zoomFit')).backgroundColor ? false : true,
     zoomIcon: shown('.scroll-mode-zoom'), slideIcon: shown('.scroll-mode-slide'),
     stored: (JSON.parse(localStorage.getItem('zoomSettings') || '{}') || {}).scrollMode || null,
   };
@@ -274,10 +275,11 @@ test.describe('SCROLL-KEY: Z flips a scroll between zooming and sliding the shee
   test('on a Mac: Z makes two fingers zoom, Z again slides; the button, the toast and the store agree', async ({ page }) => {
     await page.evaluate(() => { window.state.zoom = 2; window.state.pan = { x: -300, y: -200 }; window.App.renderPdf(); });
     const at = { x: 400, y: 300 };
-    expect(await scrollState(page)).toEqual({ mode: 'auto', icon: 'slide', pressed: 'false', title: 'Scrolling slides the sheet · Z switches', zoomIcon: false, slideIcon: true, stored: null });
+    expect(await scrollState(page)).toEqual({ mode: 'auto', icon: 'slide', pressed: 'false', lit: false, title: 'Scrolling slides the sheet · Z switches', zoomIcon: false, slideIcon: true, stored: null });
 
     await press(page, 'z');
-    expect(await scrollState(page)).toEqual({ mode: 'zoom', icon: 'zoom', pressed: 'true', title: 'Scrolling zooms · Z switches', zoomIcon: true, slideIcon: false, stored: 'zoom' });
+    // Z lights the button: the accent fill, not the plain one Fit wears beside it.
+    expect(await scrollState(page)).toEqual({ mode: 'zoom', icon: 'zoom', pressed: 'true', lit: true, title: 'Scrolling zooms · Z switches', zoomIcon: true, slideIcon: false, stored: 'zoom' });
     await expect(page.locator('#airboardToastText')).toHaveText('Scrolling zooms · Z switches back');
     let a = await view(page);
     await wheel(page, at, TWO_FINGERS(12, 3), 5);
@@ -289,7 +291,7 @@ test.describe('SCROLL-KEY: Z flips a scroll between zooming and sliding the shee
     expect((await view(page)).zoom).toBeLessThan(b.zoom);
 
     await press(page, 'z');
-    expect(await scrollState(page)).toMatchObject({ mode: 'auto', icon: 'slide', pressed: 'false', stored: 'auto' });
+    expect(await scrollState(page)).toMatchObject({ mode: 'auto', icon: 'slide', pressed: 'false', lit: false, stored: 'auto' });   // and Z again puts it out
     await expect(page.locator('#airboardToastText')).toHaveText('Scrolling slides the sheet · Z switches back');
     a = await view(page);
     await wheel(page, at, TWO_FINGERS(12, 3), 5);
@@ -340,7 +342,7 @@ test.describe('SCROLL-KEY: Z flips a scroll between zooming and sliding the shee
     await press(page, 'z');
     await page.reload();
     await page.waitForFunction(() => !!window.App && window.App.bootSettled === true);
-    expect(await scrollState(page)).toMatchObject({ mode: 'zoom', icon: 'zoom', pressed: 'true' });
+    expect(await scrollState(page)).toMatchObject({ mode: 'zoom', icon: 'zoom', pressed: 'true', lit: true });
     await page.evaluate(() => document.getElementById('statusBarMacros').click());
     await page.waitForSelector('#macrosModal.visible');
     const row = await page.evaluate(() => Array.from(document.querySelectorAll('#macrosModal .macros-table tr')).map((tr) => tr.textContent.replace(/\s+/g, ' ').trim()).find((t) => /^Z\s*Scrolling/.test(t)));
@@ -358,9 +360,10 @@ test.describe('SCROLL-KEY: off macOS the first Z is the one that slides', () => 
   test('Auto shows the magnifier; Z slides (a mouse wheel too); Z again zooms', async ({ page }) => {
     await page.evaluate(() => { window.state.zoom = 2; window.state.pan = { x: -300, y: -200 }; window.App.renderPdf(); });
     const at = { x: 400, y: 300 };
-    expect(await scrollState(page)).toMatchObject({ mode: 'auto', icon: 'zoom', pressed: 'true', title: 'Scrolling zooms · Z switches' });
+    // Zooming is what this machine does unasked, so the button is not lit; Z lights it.
+    expect(await scrollState(page)).toMatchObject({ mode: 'auto', icon: 'zoom', pressed: 'false', lit: false, title: 'Scrolling zooms · Z switches' });
     await press(page, 'z');
-    expect(await scrollState(page)).toMatchObject({ mode: 'pan', icon: 'slide', pressed: 'false', stored: 'pan' });
+    expect(await scrollState(page)).toMatchObject({ mode: 'pan', icon: 'slide', pressed: 'true', lit: true, stored: 'pan' });
     await expect(page.locator('#airboardToastText')).toHaveText('Scrolling slides the sheet · Z switches back');
     let a = await view(page);
     await wheel(page, at, TWO_FINGERS(12, 3), 5);
@@ -370,7 +373,7 @@ test.describe('SCROLL-KEY: off macOS the first Z is the one that slides', () => 
     await wheel(page, at, { deltaY: 100, wheelDeltaY: -120 });   // a notched wheel slides too: the toast said so
     expect((await view(page)).y).toBeCloseTo(b.y - 100, 6);
     await press(page, 'z');
-    expect(await scrollState(page)).toMatchObject({ mode: 'zoom', icon: 'zoom', pressed: 'true' });
+    expect(await scrollState(page)).toMatchObject({ mode: 'zoom', icon: 'zoom', pressed: 'false', lit: false });   // back at the default: out
     a = await view(page);
     await wheel(page, at, TWO_FINGERS(12, 3), 5);
     expect((await view(page)).zoom).toBeGreaterThan(a.zoom);

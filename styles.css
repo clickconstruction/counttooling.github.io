@@ -563,6 +563,8 @@
     .zoom-bar button:disabled { opacity: 0.5; cursor: default; }
     /* SCROLL-KEY: one button, two icons; data-mode picks the one that is true right now. */
     .scroll-mode-btn[data-mode="zoom"] .scroll-mode-slide, .scroll-mode-btn[data-mode="slide"] .scroll-mode-zoom { display: none; }
+    /* Lit while Z has switched the scroll from this machine's default (the footer's layers peek, .show-all-canvases-btn.active, wears the same fill). */
+    .zoom-bar .scroll-mode-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent2); color: #000; }
     .zoom-bar .zoom-pct { font-family: 'DM Mono', monospace; min-width: 48px; text-align: center; font-size: 0.85rem; cursor: pointer; }
     .page-nav { display: flex; align-items: center; gap: 8px; padding: 8px; }
     .page-nav-inner { display: flex; align-items: center; gap: 8px; }

@@ -2665,10 +2665,12 @@
     return 1;
   }
   // TRACKPAD-NAV: the device's two scroll choices ride the same `zoomSettings` key as the
-  // wheel speed (features/zoom.js writes all three): `scrollMode` ('auto' | 'zoom' | 'pan',
-  // sheet-nav-model.js) and `edgePan` (the sheet slides when a line in progress is held at
-  // an edge; on unless switched off). Read on every wheel event and every edge-slide
-  // frame, so the parse is cached; features/zoom.js calls App.reloadZoomPrefs on Done.
+  // wheel speed: `scrollMode` ('auto' | 'zoom' | 'pan', sheet-nav-model.js) and `edgePan`
+  // (the sheet slides when a line in progress is held at an edge; on unless switched off).
+  // Read on every wheel event and every edge-slide frame, so the parse is cached.
+  // SCROLL-KEY (2026-12-08): `saveZoomPrefs` is the ONE writer of that key (the Zoom Settings
+  // dialog and the Z key both come through it), so neither can drop the other's field. It
+  // also keeps `slideMode`, the last mode this device slid in, which is where Z returns to.
   let zoomPrefsCache = null;
   function zoomPrefs() {
     if (zoomPrefsCache) return zoomPrefsCache;
@@ -2676,13 +2678,51 @@
     try { j = JSON.parse(localStorage.getItem('zoomSettings') || 'null'); } catch (_) { j = null; }
     zoomPrefsCache = {
       scrollMode: window.SheetNavModel.normalizeScrollMode(j && j.scrollMode),
+      slideMode: (j && typeof j.slideMode === 'string') ? j.slideMode : null,
       edgePan: !(j && j.edgePan === false),
     };
     return zoomPrefsCache;
   }
-  function reloadZoomPrefs() { zoomPrefsCache = null; }
+  function reloadZoomPrefs() { zoomPrefsCache = null; syncScrollModeBtn(); }
   function getScrollMode() { return zoomPrefs().scrollMode; }
   function isEdgePanEnabled() { return zoomPrefs().edgePan; }
+  function isMacLikeDevice() { return window.SheetNavModel.isMacLikeNavigator(navigator); }
+  function scrollZooms() { return window.SheetNavModel.scrollModeZooms(getScrollMode(), isMacLikeDevice()); }
+  function saveZoomPrefs(patch) {
+    let j = null;
+    try { j = JSON.parse(localStorage.getItem('zoomSettings') || 'null'); } catch (_) { j = null; }
+    if (!j || typeof j !== 'object') j = {};
+    Object.assign(j, patch || {});
+    if (patch && patch.scrollMode && !window.SheetNavModel.scrollModeZooms(patch.scrollMode, isMacLikeDevice())) j.slideMode = patch.scrollMode;
+    try { localStorage.setItem('zoomSettings', JSON.stringify(j)); } catch (_) {}
+    reloadZoomPrefs();
+  }
+  // The footer's scroll button (#scrollModeBtn). Its ICON says what a scroll does now, a
+  // magnifier while it zooms and the four arrows while it slides the sheet. It is LIT
+  // (aria-pressed, the accent fill the footer's layers peek wears) while Z has switched the
+  // scroll away from what this machine does unasked: zooming on a Mac, where two fingers
+  // slide by default, sliding elsewhere, where a scroll zooms. So Z lights it and Z again
+  // puts it out, and it does not sit lit all day for anyone at their default.
+  function syncScrollModeBtn() {
+    const btn = document.getElementById('scrollModeBtn');
+    if (!btn) return;
+    const zooms = scrollZooms();
+    const switched = zooms !== window.SheetNavModel.scrollModeZooms('auto', isMacLikeDevice());
+    btn.dataset.mode = zooms ? 'zoom' : 'slide';
+    btn.setAttribute('aria-pressed', switched ? 'true' : 'false');
+    btn.title = (zooms ? 'Scrolling zooms' : 'Scrolling slides the sheet') + ' · Z switches';
+  }
+  // Z and the footer button: flip what a scroll over the sheet does. A wheel-and-trackpad
+  // estimator zooms far with two fingers, flips, and slides; the toast names the way back
+  // because Z is one stray key away from Ctrl+Z.
+  function toggleScrollZoom() {
+    // Under the Zoom Settings dialog its own Auto / Zooms / Slides choice is the control;
+    // a flip here would be overwritten by its Done.
+    if (document.getElementById('zoomModal')?.classList.contains('visible')) return;
+    const next = window.SheetNavModel.toggledScrollMode(getScrollMode(), isMacLikeDevice(), zoomPrefs().slideMode);
+    saveZoomPrefs({ scrollMode: next });
+    showToast(scrollZooms() ? 'Scrolling zooms · Z switches back' : 'Scrolling slides the sheet · Z switches back', 2400);
+  }
 
   function fitZoom() {
     const page = state.pages[state.currentPage];
@@ -4464,6 +4504,8 @@
   document.getElementById('zoomOut').onclick = () => doZoomOut();
   document.getElementById('zoomIn').onclick = () => doZoomIn();
   document.getElementById('rotatePage').onclick = () => rotatePage90();
+  document.getElementById('scrollModeBtn').onclick = () => toggleScrollZoom();   // SCROLL-KEY: the Z key's button
+  syncScrollModeBtn();
   document.getElementById('zoomFit').onclick = () => { if (wheelZoomCommitTimer) { clearTimeout(wheelZoomCommitTimer); wheelZoomCommitTimer = null; } fitZoom(); };
   const zoomPct = document.getElementById('zoomPct');
   zoomPct.onclick = () => {
@@ -6669,6 +6711,7 @@
       updateUI();
     },
     rotatePage: () => rotatePage90(),
+    toggleScrollZoom: () => toggleScrollZoom(),   // SCROLL-KEY: Z flips a scroll between zooming and sliding the sheet
     toggleAutoPick: () => App.toggleAutoPick && App.toggleAutoPick(),   // AUTO-PICK: features/tag-reader.js
   };
 
@@ -6926,6 +6969,8 @@
   App.getScrollMode = getScrollMode;
   App.isEdgePanEnabled = isEdgePanEnabled;
   App.reloadZoomPrefs = reloadZoomPrefs;
+  App.saveZoomPrefs = saveZoomPrefs;         // SCROLL-KEY: the one writer of zoomSettings (features/zoom.js, the Z key)
+  App.toggleScrollZoom = toggleScrollZoom;
   App.panSheetBy = panSheetBy;
   // Zoom rail deps (features/zoom-rail.js): publish-only — the wheel/pinch
   // paths in this file keep using them directly.

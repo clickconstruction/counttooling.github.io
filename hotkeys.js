@@ -45,6 +45,10 @@ const HOTKEYS = [
   { key: 'b', btnId: 'dropBtn', section: 'Tools', action: 'Drop mode (add rise/fall at line ends)', kbd: null, icon: { btn: 'dropBtn' } },
   { key: 'd', btnId: 'measureBtn', viewerAllowed: true, section: 'Tools', action: 'Measure Distance', kbd: null, icon: { btn: 'measureBtn' } },
   { key: 'r', runner: 'rotatePage', viewerAllowed: true, section: 'Tools', action: 'Rotate page', kbd: null, icon: { glyph: '↻' } },
+  // SCROLL-KEY (2026-12-08, field request: wendi): one key flips what a scroll over the
+  // sheet does, zoom at the pointer or slide the sheet (two fingers on a trackpad either
+  // way). The same setting as Zoom Settings' Scrolling over the sheet; a pinch always zooms.
+  { key: 'z', runner: 'toggleScrollZoom', viewerAllowed: true, section: 'Tools', action: 'Scrolling: zoom or slide the sheet (two fingers on a trackpad)', kbd: null, icon: { btn: 'scrollModeBtn' } },
   { key: 'h', btnId: 'highlightBtn', section: 'Tools', action: 'Highlight mode', kbd: null, icon: { btn: 'highlightBtn' } },
   { key: 'x', btnId: 'multiplyZoneBtn', section: 'Tools', action: 'Multiply Zone mode', kbd: null, icon: { btn: 'multiplyZoneBtn' } },
   { bespoke: true, section: 'Tools', action: 'Scale Zone (rotated Scale icon in header/sidebar)', kbd: 'no key', icon: { btn: 'scaleZoneBtn' } },

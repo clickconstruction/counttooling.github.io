@@ -646,7 +646,7 @@ export/import like `multiplyZoneSettings`), `gridSettings`, `showGridOverlay`,
 `recentLineColors` (shared recent-color list, written by `pushRecentColor` —
 custom/off-palette colors only, presets skipped; consumed by the edit color
 picker and the Create Counter / Create Line Type pickers), `iconNames`,
-`iconOrder`, `pageScales`, `zoomSettings` (per device: `wheelZoomSpeed`, and since TRACKPAD-NAV `scrollMode` `'auto' | 'zoom' | 'pan'` and `edgePan`, absent = on; features/zoom.js writes all three, app.js reads them through the cached `zoomPrefs()`, so a writer calls `App.reloadZoomPrefs()`), `clickcount-scroll-slide-notice` (the one-time "Scrolling slides the sheet" toast was shown on this device),
+`iconOrder`, `pageScales`, `zoomSettings` (per device: `wheelZoomSpeed`, and since TRACKPAD-NAV `scrollMode` `'auto' | 'zoom' | 'pan'` and `edgePan`, absent = on; and since SCROLL-KEY `slideMode`, the last mode this device slid in, where the Z key returns to; ONE writer, `App.saveZoomPrefs(patch)`, which merges, so the Zoom Settings dialog and the Z key cannot drop each other's field; app.js reads through the cached `zoomPrefs()`), `clickcount-scroll-slide-notice` (the one-time "Scrolling slides the sheet" toast was shown on this device),
 `groupColorDisplay`, `pagesTitlesTruncated`, `hideUnmarkedPagesFromSidebar`,
 `counterSearch`, `lineTypeSearch`, `linesSearch`, `linesTypeExpanded`,
 `paletteInsightsMinProjects` (the Palette Insights min-projects threshold),
@@ -874,7 +874,7 @@ connecting line per click), B (Drop — one
 click per line end adds the palette's rise/fall), D (Measure),
 H (Highlight), X (Multiply Zone), V (Room Sizer), G (Ghost — copy a typical as a
 reference overlay), N
-(Note), R (Rotate page); Shift+Q open Quick tab (Counter or Choose Line Type modal); arrows: Left/Right page nav
+(Note), R (Rotate page), Z (SCROLL-KEY: flips what a scroll over the sheet does, zoom at the pointer or slide the sheet; the footer's `#scrollModeBtn` is its button and Zoom Settings' Scrolling over the sheet is the same setting); Shift+Q open Quick tab (Counter or Choose Line Type modal); arrows: Left/Right page nav
 (Shift = marked-page jump), Up/Down canvas layers; Ctrl+Z / Ctrl+Shift+Z
 undo/redo; Ctrl+R refresh. Ignored when focus is in an input/textarea/contenteditable.
 

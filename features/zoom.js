@@ -92,8 +92,7 @@
     // TRACKPAD-NAV: three device settings under the one key (the sign-out key list clears it).
     const scrollMode = scrollModeChoice();
     const edgePan = document.getElementById('zoomEdgePanBtn').getAttribute('aria-pressed') === 'true';
-    try { localStorage.setItem('zoomSettings', JSON.stringify({ wheelZoomSpeed: speed, scrollMode, edgePan })); } catch (_) {}
-    App.reloadZoomPrefs();
+    App.saveZoomPrefs({ wheelZoomSpeed: speed, scrollMode, edgePan });   // SCROLL-KEY: the one writer (app.js); the footer button follows
     document.getElementById('zoomSpeedVal').textContent = speed.toFixed(1);
     if (state.zoom > App.getMaxZoom()) { state.zoom = App.getMaxZoom(); App.renderPdf(); }
     App.markProjectDirty();

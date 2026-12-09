@@ -75,6 +75,7 @@ Compiled 2026-07-31 from the live app, ARCHITECTURE.md's feature catalog, and th
 - **Offline-grade caching of rendered pages** — Sheets you visited render from a persisted cache on reopen — yesterday's project opens warm today.
 - **Aim loupe (mobile)** — Press-and-hold magnifier for precise mark placement with a finger.
 - **Trackpad navigation** — Two fingers slide the sheet, a pinch zooms where the pointer is, and a mouse wheel still zooms; a laptop on a job site works the plan without a mouse. Automatic on a Mac; on Windows, one switch in Zoom Settings.
+- **One key for scroll: zoom or slide (Z)** — Press Z and two fingers zoom at the pointer for the long jumps; press it again and they slide the sheet. The footer icon shows which.
 - **Edge slide while drawing** — Hold a line in progress at the edge of the plan and the sheet slides to show what is past it; no need to stop, pan and start again.
 - **Move keeps your line (M, then L or P)** — Press M to slide the sheet mid-line and the line waits: L picks a Line back up from its first point, P a polyline, U a duct run.
 - **Hotkeys for every tool** — M/S/C/L/P/U/D/H/N/V/X/R and friends keep one hand on the keyboard and one on the mouse (U traces duct; mid-trace S steps its size).

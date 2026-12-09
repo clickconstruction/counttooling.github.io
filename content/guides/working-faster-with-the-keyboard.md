@@ -1,7 +1,7 @@
 ---
 title: Working faster with the keyboard
 description: Tool hotkeys, the visual Keyboard Map, Quick Keys for your counters and line types, and 45° snap: how experienced estimators keep both hands moving.
-updated: 2026-11-30
+updated: 2026-12-08
 order: 6.5
 icon: keys
 category: Working faster
@@ -38,6 +38,7 @@ The ones worth learning first:
 | `V` | Room Sizer |
 | `X` | Multiply Zone |
 | `R` | Rotate page |
+| `Z` | Scrolling: zoom or slide the sheet (two fingers on a trackpad) |
 | `←` `→` | Previous / next page (`Shift` jumps between marked pages) |
 | `Ctrl`+`Z` / `Ctrl`+`Shift`+`Z` (or `Ctrl`+`Y`) | Undo / redo (`Cmd` on a Mac); the history keeps your last 50 steps |
 | `Esc` | Cancel / close |
@@ -53,6 +54,11 @@ A laptop's trackpad works the plan on its own.
   the zoom percentage in the footer and set **Scrolling over the sheet** to **Zooms**.
 - **On Windows**, scrolling zooms until you say otherwise: click the zoom percentage and
   set **Scrolling over the sheet** to **Slides** to use a laptop touchpad this way.
+- **Press `Z` to make two fingers zoom.** A pinch is slow for a long jump, so `Z` flips
+  two fingers from sliding the sheet to zooming where the pointer is, and `Z` again flips
+  them back. The button beside Fit in the footer shows which: a magnifier while scrolling
+  zooms, four arrows while it slides, and it lights up while `Z` is switched on. Clicking it
+  does the same.
 - **Hold a line at the edge.** While a line is in progress, rest the pointer at the edge
   of the plan and the sheet slides to show what is past it. The same dialog switches this
   off.

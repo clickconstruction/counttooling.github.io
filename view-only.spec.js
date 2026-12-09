@@ -372,6 +372,7 @@ test.describe('View-only mode (view-link boot)', () => {
   });
 
   test('network failure with no cache: Retry shown, reload recovers', async ({ page }) => {
+    test.slow();   // two full page loads: about 21 s of a 30 s budget on a CI runner before the viewer even renders
     const errors = [];
     collectErrors(page, errors);
     // Edge Function unreachable (OPTIONS included) — untagged network failure.
@@ -391,7 +392,11 @@ test.describe('View-only mode (view-link boot)', () => {
     // loop. The email was never persisted (fetch failed), so the gate re-asks.
     await page.unroute('**/functions/v1/get-view-project');
     await routeViewProject(page, () => ({ status: 200, body: projectPayload() }));
-    await page.locator('#viewLinkDeadRetry').click();
+    // Retry is a full page reload, and on a CI runner a load takes about 10 s (the trace of
+    // 2026-12-08: goto 10.5 s, four font requests 9.3 s each). The gate's own 10 s wait used
+    // to start at the click and so raced the reload; it failed twice on main after #342 and
+    // again on #343. Let the reload land first, then give the gate its 10 s.
+    await Promise.all([page.waitForEvent('load'), page.locator('#viewLinkDeadRetry').click()]);
     await submitEmail(page, 'crew@clickplumbing.com');
     await expectViewerLoaded(page);
     expect(realErrors(errors)).toEqual([]);

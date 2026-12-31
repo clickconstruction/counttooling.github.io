@@ -38,3 +38,39 @@ test('a standalone review URL cannot open an existing project', async ({ page })
   await expect(page.locator('#viewLinkDeadScreen')).toBeVisible();
   expect(await page.evaluate(() => window.App.state.pages.length)).toBe(0);
 });
+
+test('independent workspaces keep the robot geometry and use native calibrated lengths without checkout', async ({ page }) => {
+  const writes = [];
+  page.on('request', r => { if (/\/(functions|rest|storage)\/v1\//.test(r.url())) writes.push(r.url()); });
+  await page.goto('/');
+  const check = async work => page.evaluate(async work => {
+    const pdf = await (await fetch('/test-page.pdf')).arrayBuffer();
+    const iframe = document.createElement('iframe');
+    iframe.src = '/app/?reviewSheet=1';
+    return new Promise(resolve => {
+      iframe.onload = () => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = ({ data }) => {
+          if (data === 'ready') port1.postMessage({ pdf, sheet: 'P101', work }, [pdf]);
+          else {
+            const state = iframe.contentWindow.App.state;
+            resolve([data, state.currentProjectName, !!state.currentProjectId, state.canCheckOut,
+              state.pages[0]?.canvases[0].annotations.counterMarkers.mark?.length]);
+          }
+        };
+        iframe.contentWindow.postMessage('clicktooling:takeoff:1', location.origin, [port2]);
+      };
+      document.body.appendChild(iframe);
+    });
+  }, work);
+  const work = { side: 'Astra', points: [[50, 60]], lines: [[100, 200, 300, 200]], scale: [0, 0, 100, 0, 10] };
+  const [receipt, name, saved, editable, count] = await check(work);
+  expect(receipt.feet).toBeCloseTo(20);
+  expect([name, saved, editable, count]).toEqual(['Astra · P101', false, false, 1]);
+  const [other, second] = await check({ ...work, side: 'Fable', points: [], scale: null });
+  expect(second).toBe('Fable · P101');
+  expect(other).toMatchObject({ points: 0, lines: 1, feet: null, ppu: null });
+  expect((await check({ ...work, points: [[1001, 0]] }))[0]).toBe('failed');
+  expect((await check({ ...work, scale: [0,0,0,0,3] }))[0]).toBe('failed');
+  expect(writes).toEqual([]);
+});

@@ -201,6 +201,51 @@
     updateUI();
   };
 
+  // The work stays with its bid revision in ClickTooling. Each private viewer
+  // reconstructs one robot's native counters and quick lines on a blank sheet.
+  // Ignore caller styles, labels, paths and ids. Coordinates are thousandths
+  // of the displayed PDF viewport, including its original orientation.
+  function reviewMarks(page, work) {
+    if (!work || !['Astra', 'Fable'].includes(work.side)
+      || !Array.isArray(work.points) || !Array.isArray(work.lines)
+      || work.points.length + work.lines.length > 2500) throw new Error('Invalid takeoff');
+    const { width, height } = page.pdfPage.getViewport({ scale: 1 });
+    const point = (x, y) => {
+      if (![x, y].every(n => Number.isFinite(n) && n >= 0 && n <= 1000)) throw new Error('Off sheet');
+      return { x: width * x / 1000, y: height * y / 1000 };
+    };
+    const segment = (v, n) => {
+      if (!Array.isArray(v) || v.length !== n) throw new Error('Invalid trace');
+      const a = point(v[0], v[1]), b = point(v[2], v[3]);
+      if (a.x === b.x && a.y === b.y) throw new Error('Empty trace');
+      return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+    };
+    const canvas = page.canvases[0], ann = canvas.annotations;
+    canvas.name = work.side;
+    if (work.scale != null) {
+      const refLine = segment(work.scale, 5), feet = work.scale[4];
+      const distance = Math.hypot(refLine.x2 - refLine.x1, refLine.y2 - refLine.y1);
+      if (!Number.isFinite(feet) || feet < 0.01 || feet > 5000 || distance < 2) throw new Error('Invalid scale');
+      page.scale = { pixelsPerUnit: distance / feet, unit: 'ft', refLine };
+    }
+    const color = work.side === 'Astra' ? '#0977da' : '#ac38bf';
+    const marks = work.points.map((v, i) => {
+      if (!Array.isArray(v) || v.length !== 2) throw new Error('Invalid counter');
+      return { id: 'm_' + i, ...point(v[0], v[1]), group: null };
+    });
+    const lines = work.lines.map((v, i) => ({
+      id: 'q_' + i, ...segment(v, 4), lineTypeId: 'run', group: null, color: null,
+    }));
+    App.state.counters = marks.length ? [{ id: 'mark', name: work.side, color, icon: 'M96 96h448v448H96z' }] : [];
+    App.state.lineTypes = lines.length ? [{ id: 'run', name: work.side, color, curveStyle: 'straight' }] : [];
+    ann.counterMarkers = marks.length ? { mark: marks } : {};
+    ann.quickLines = lines;
+    const feet = lines.length && page.scale
+      ? lines.reduce((n, l) => n + App.getLineLengthFeetForTotals(l, 0, false, ann), 0) : null;
+    return { state: 'opened', points: marks.length, lines: lines.length, feet, ppu: page.scale?.pixelsPerUnit || null };
+  }
+
+
   // A one-use channel to the embedding Robot Review window. The sender
   // verifies the current question and prepares just its cited PDF page.
   // No link or identity is needed here: this path cannot fetch any project.
@@ -215,8 +260,9 @@
     const origins = window.BidBasisModel.bidBasisTargetOrigins(location.origin);
     async function connect(event) {
       if (event.source !== window.parent || !origins.includes(event.origin)
-        || event.data !== 'clicktooling:review-sheet:1' || event.ports.length !== 1) return;
+        || !['clicktooling:review-sheet:1', 'clicktooling:takeoff:1'].includes(event.data) || event.ports.length !== 1) return;
       window.removeEventListener('message', connect);
+      const takeoff = event.data === 'clicktooling:takeoff:1';
       const port = event.ports[0];
       port.onmessage = async ({ data }) => {
         port.onmessage = null;
@@ -232,13 +278,14 @@
           state.pages[0].label = data.sheet;
           state.activeCanvasIdByPage[0] = state.pages[0].canvases[0].id;
           state.currentPage = 0;
-          state.currentProjectName = data.sheet;
+          const receipt = takeoff ? reviewMarks(state.pages[0], data.work) : 'opened';
+          state.currentProjectName = takeoff ? data.work.side + ' · ' + data.sheet : data.sheet;
           document.body.classList.add('has-pdf');
           document.getElementById('viewLinkDeadScreen').classList.remove('visible');
           App.updateUI();
           App.fitZoom();
           App.renderPdf();
-          port.postMessage('opened');
+          port.postMessage(receipt);
         } catch (_) {
           port.postMessage('failed');
         } finally {

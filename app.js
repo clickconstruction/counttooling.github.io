@@ -7368,6 +7368,13 @@
       const inject = () => { const s = document.createElement('script'); s.src = '/features/modal-gallery.js'; document.body.appendChild(s); };
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inject); else inject();
     }
+    // A question supplies a single sheet in memory. Never restore a project,
+    // attach an account or cache a view link in this isolated viewer.
+    if (urlParams.get('reviewSheet') === '1' && !urlParams.has('t')) {
+      await shellScriptsReady();
+      App.initReviewSheet();
+      return;
+    }
     const viewToken = urlParams.get('t');
     if (viewToken && SUPABASE_ENABLED && SUPABASE_URL) {
       try {

@@ -201,6 +201,55 @@
     updateUI();
   };
 
+  // A one-use channel to the embedding Robot Review window. The sender
+  // verifies the current question and prepares just its cited PDF page.
+  // No link or identity is needed here: this path cannot fetch any project.
+  App.initReviewSheet = function () {
+    const { state } = App;
+    state.isViewer = true;
+    state.loadedViaViewLink = true;
+    state.canCheckOut = false;
+    App.updateUI();
+    showViewGateScreen({ glyph: 'retry', title: 'Opening a sheet', message: 'Open a sheet number in Robot Review to view it here.' });
+    if (window.parent === window) return;
+    const origins = window.BidBasisModel.bidBasisTargetOrigins(location.origin);
+    async function connect(event) {
+      if (event.source !== window.parent || !origins.includes(event.origin)
+        || event.data !== 'clicktooling:review-sheet:1' || event.ports.length !== 1) return;
+      window.removeEventListener('message', connect);
+      const port = event.ports[0];
+      port.onmessage = async ({ data }) => {
+        port.onmessage = null;
+        try {
+          if (!(data?.pdf instanceof ArrayBuffer) || !data.pdf.byteLength || data.pdf.byteLength > 24 * 1024 * 1024
+            || typeof data.sheet !== 'string' || !/^[A-Z]{1,3}[.-]?\d{1,4}(?:[.-]\d{1,4}){0,3}[A-Z]?$/.test(data.sheet)) throw new Error('Invalid sheet');
+          const pdf = await App.getPdfDocument(data.pdf).promise;
+          if (pdf.numPages !== 1) {
+            await pdf.destroy();
+            throw new Error('Expected one sheet');
+          }
+          state.pages = await App.buildBlankPagesFromPdf(pdf, data.sheet);
+          state.pages[0].label = data.sheet;
+          state.activeCanvasIdByPage[0] = state.pages[0].canvases[0].id;
+          state.currentPage = 0;
+          state.currentProjectName = data.sheet;
+          document.body.classList.add('has-pdf');
+          document.getElementById('viewLinkDeadScreen').classList.remove('visible');
+          App.updateUI();
+          App.fitZoom();
+          App.renderPdf();
+          port.postMessage('opened');
+        } catch (_) {
+          port.postMessage('failed');
+        } finally {
+          port.close();
+        }
+      };
+      port.postMessage('ready');
+    }
+    window.addEventListener('message', connect);
+  };
+
   async function initViewOnlyMode(viewToken) {
     const {
       state, showModal, hideModal, updateUI, SUPABASE_URL,
